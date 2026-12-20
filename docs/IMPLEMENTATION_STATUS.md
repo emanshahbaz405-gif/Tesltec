@@ -2,7 +2,7 @@
 
 ## Ordered delivery plan
 
-1. **Secure Android Pi runtime** — the secure process boundary is implemented. Tesltec now has a reproducible CI provisioning step for Aether's ARM64 Alpine assets, pinned to upstream commit `734b4e8b3ce5e8bd40cfa8e548046270ea5832d9` and verified against the exact Git blob hashes before packaging. The CI provisioner now also downloads the exact Aether Pi bridge source and lockfile, verifies every source file against its pinned Git blob hash, runs the upstream bridge tests/build on Node 22.19.0, and places the generated bridge assets into the APK assets tree. This still does not execute Pi on-device. Porting the Alpine host, atomic installer, Android-side bridge transport and on-device ping/turn integration test remain blockers.
+1. **Secure Android Pi runtime** — the secure process boundary and pinned CI provisioning are implemented. The first Android host/installer slice is now in `AlpineRuntimeHost.kt`: it launches the ARM64 PRoot payload from `ApplicationInfo.nativeLibraryDir` through `/system/bin/linker64`, keeps Alpine data in app-private storage, verifies SHA-256 manifests, extracts RootFS with path/link checks and promotes the new install through a staging/backup rename. `targetSdk` remains 35. Node.js >=22.19.0 bootstrap is implemented through Alpine `apk`. Physical-device instrumentation tests were added for Alpine boot and Node version. The CI script now packages PRoot as `jniLibs/arm64-v8a/libproot.so`, validates AArch64 ELF, and generates the runtime manifest. This is implementation progress only: CI has not yet passed for this revision and no physical Android device run has been completed. Pi Bridge transport/handshake/request/cancellation integration remains pending.
 2. **Multi-provider AI engine** — OpenAI, Anthropic, Gemini and OpenAI-compatible non-streaming adapters implemented and connected to the Persian chat screen. Provider streaming, cancellation UI and custom endpoint configuration remain pending.
 3. **Secure API-key storage** — implemented with Android Keystore AES-256-GCM and app-private encrypted preferences. Provider keys are not bundled in source.
 4. **Persistent project memory** — encrypted SQLite memory store implemented with exact project scoping and authenticated encryption. Automatic memory extraction, retrieval policy and memory controls remain pending.
@@ -14,8 +14,8 @@
 
 ## Current release blockers
 
-- Android-compatible Aether Pi runtime host, atomic installer, Node/Pi bridge integration and end-to-end runtime test.
+- Physical ARM64 Android 13+ validation of nativeLibraryDir PRoot execution, Alpine RootFS install, Node >=22.19.0 bootstrap and restart/interrupted-install recovery. Pi Bridge transport, ping/handshake, request and cancellation integration are still pending.
 - Provider streaming and cancellation.
 - GitHub/MCP/document setup screens and visible action approval UI.
 - Task management UI and automatic memory extraction/controls.
-- Build/test workflow has not yet completed successfully; no APK artifact has been verified.
+- The current CI run for the host/installer revision is pending; no APK artifact has been verified and no physical-device test has passed.
