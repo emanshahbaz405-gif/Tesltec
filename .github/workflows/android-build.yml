@@ -47,7 +47,7 @@ jobs:
         run: bash .github/scripts/prepare-aether-runtime.sh
 
       - name: Run unit tests and assemble debug APK
-        run: ./gradlew --no-daemon :core:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug
+        run: ./gradlew --no-daemon :core:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Upload debug APK
         if: success()
