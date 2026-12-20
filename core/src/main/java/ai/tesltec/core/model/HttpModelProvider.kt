@@ -68,6 +68,10 @@ class HttpModelProvider(
                     httpError(response.code)
                 }
                 val body = response.body ?: error("پاسخ جریانی خالی است.")
+                val contentType = body.contentType()?.toString().orEmpty()
+                require(contentType.contains("text/event-stream", ignoreCase = true)) {
+                    "نوع پاسخ ارائه‌دهنده برای Streaming معتبر نیست."
+                }
                 val source = body.byteStream()
                 BufferedReader(InputStreamReader(source, Charsets.UTF_8)).use { reader ->
                     var eventName: String? = null
@@ -80,6 +84,9 @@ class HttpModelProvider(
                         require(totalBytes <= MAX_RESPONSE_BYTES) { "پاسخ مدل بیش از حد مجاز است." }
                         if (line.isEmpty()) {
                             val payload = data.toString().trim()
+                            if (eventName == "error") {
+                                throw IllegalStateException("ارائه‌دهنده در جریان پاسخ خطا اعلام کرد.")
+                            }
                             if (payload.isNotEmpty() && payload != "[DONE]") {
                                 val delta = extractDelta(config.kind, eventName, payload)
                                 if (delta.isNotEmpty()) {
@@ -202,7 +209,12 @@ class HttpModelProvider(
     }
 
     private fun extractDelta(kind: ProviderKind, event: String?, raw: String): String {
-        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return ""
+        val json = runCatching { JSONObject(raw) }.getOrElse {
+            throw IllegalStateException("رویداد دریافتی از ارائه‌دهنده JSON معتبر نیست.")
+        }
+        if (json.has("error")) {
+            throw IllegalStateException("ارائه‌دهنده در جریان پاسخ خطا برگرداند.")
+        }
         return when (kind) {
             ProviderKind.OPENAI, ProviderKind.OPENAI_COMPATIBLE ->
                 json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")?.optString("content").orEmpty()
