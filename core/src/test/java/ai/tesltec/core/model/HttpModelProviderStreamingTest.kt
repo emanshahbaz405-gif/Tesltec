@@ -82,6 +82,27 @@ class HttpModelProviderStreamingTest {
         assertTrue(request.isCancelled)
     }
 
+    @Test fun providerErrorEventFailsWithoutReturningPartialAnswer() = runBlocking {
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream")
+            .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\\n\\n" +
+                "event: error\\ndata: {\"error\":{\"message\":\"private detail\"}}\\n\\n"))
+        var emitted = ""
+        val failure = runCatching {
+            provider(ProviderKind.OPENAI).stream(listOf(ModelMessage("user", "Hi"))) { emitted += it }
+        }.exceptionOrNull()
+        assertTrue(failure != null)
+        assertEquals("partial", emitted)
+    }
+
+    @Test fun nonEventStreamResponseIsRejected() = runBlocking {
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+            .setBody("{\"error\":{\"message\":\"not a stream\"}}"))
+        val failure = runCatching {
+            provider(ProviderKind.OPENAI).stream(listOf(ModelMessage("user", "Hi"))) { }
+        }.exceptionOrNull()
+        assertTrue(failure != null)
+    }
+
     private fun provider(kind: ProviderKind) = HttpModelProvider(
         ProviderConfig(
             id = kind.name.lowercase(),
