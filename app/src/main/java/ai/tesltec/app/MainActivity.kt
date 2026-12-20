@@ -3,91 +3,315 @@ package ai.tesltec.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PasswordVisualTransformation
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.tesltec.app.chat.ConversationStore
+import ai.tesltec.app.chat.ConversationSummary
+import ai.tesltec.app.chat.StoredChatMessage
+import ai.tesltec.app.security.AndroidApiKeyVault
+import ai.tesltec.core.model.HttpModelProvider
+import ai.tesltec.core.model.ModelMessage
+import ai.tesltec.core.model.ProviderConfig
+import ai.tesltec.core.model.ProviderKind
+import kotlinx.coroutines.launch
 
 private val Navy = Color(0xFF071827)
 private val Cyan = Color(0xFF42D6E8)
+private const val ACTIVE_PROJECT = "personal"
+
+private data class AssistantProfile(val id: String, val title: String, val systemPrompt: String)
+
+private val assistantProfiles = listOf(
+    AssistantProfile("general", "عمومی", "You are Tesltec, a helpful Persian-first personal assistant. Be accurate and clearly state uncertainty."),
+    AssistantProfile("ilianalift", "ایلیانا لیفت", "You are the IlianaLift business assistant. Help with elevator business operations, customer communication, quotations and company workflows. Do not invent prices or technical specifications."),
+    AssistantProfile("coding", "برنامه‌نویسی", "You are a senior software engineering assistant. Explain changes, preserve existing architecture and never claim code was tested unless it was."),
+    AssistantProfile("engineering", "مهندسی آسانسور", "You are an elevator engineering assistant. Distinguish verified engineering calculations from estimates and require applicable standards and project data.")
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { TesltecTheme { TesltecHome() } }
+        setContent { TesltecTheme { TesltecApp(this) } }
     }
 }
 
 @Composable
 private fun TesltecTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Cyan,
-        background = Navy,
-        surface = Color(0xFF10283A),
-        onPrimary = Navy,
-        onBackground = Color(0xFFF2F7FA),
-        onSurface = Color(0xFFF2F7FA)
-    ), content = content)
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Cyan,
+            background = Navy,
+            surface = Color(0xFF10283A),
+            onPrimary = Navy,
+            onBackground = Color(0xFFF2F7FA),
+            onSurface = Color(0xFFF2F7FA)
+        ),
+        content = content
+    )
 }
 
 @Composable
-private fun TesltecHome() {
-    val prompt = remember { mutableStateOf("") }
-    Surface(modifier = Modifier.fillMaxSize(), color = Navy) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("TESLTEC", color = Cyan, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
-                Text("The Eye of Sorrow Intelligence", color = Color.LightGray, fontSize = 12.sp)
-                Text("دستیار هوشمند شخصی", modifier = Modifier.padding(top = 34.dp), fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "یک هسته هوشمند، چندین دستیار تخصصی؛ برای توسعه، مهندسی، مدیریت و کارهای روزمره.",
-                    modifier = Modifier.padding(top = 12.dp),
-                    color = Color(0xFFB7C7D3), textAlign = TextAlign.Center, lineHeight = 25.sp
-                )
-                Row(modifier = Modifier.fillMaxWidth().padding(top = 30.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf("گفتگو", "پروژه‌ها", "ابزارها").forEach { label ->
-                        Surface(modifier = Modifier.weight(1f), color = Color(0xFF10283A), shape = RoundedCornerShape(14.dp)) {
-                            Text(label, modifier = Modifier.padding(vertical = 14.dp), textAlign = TextAlign.Center, color = Cyan)
+private fun TesltecApp(activity: ComponentActivity) {
+    val context = activity
+    val vault = remember { AndroidApiKeyVault(context) }
+    val conversations = remember { ConversationStore(context) }
+    val scope = rememberCoroutineScope()
+    val preferences = remember { context.getSharedPreferences("tesltec_chat_settings", 0) }
+
+    val provider = remember { mutableStateOf(runCatching { ProviderKind.valueOf(preferences.getString("provider", "OPENAI")!!) }.getOrDefault(ProviderKind.OPENAI)) }
+    val model = remember { mutableStateOf(preferences.getString("model", "gpt-4.1-mini") ?: "gpt-4.1-mini") }
+    val apiKeyInput = remember { mutableStateOf("") }
+    val assistantId = remember { mutableStateOf("general") }
+    val draft = remember { mutableStateOf("") }
+    val busy = remember { mutableStateOf(false) }
+    val status = remember { mutableStateOf("برای شروع، ارائه‌دهنده و کلید API خود را تنظیم کن.") }
+    val currentConversation = remember { mutableStateOf<String?>(null) }
+    val history = remember { mutableStateListOf<ConversationSummary>() }
+    val messages = remember { mutableStateListOf<StoredChatMessage>() }
+    val showSettings = remember { mutableStateOf(true) }
+
+    fun refreshHistory() {
+        history.clear()
+        history.addAll(conversations.listConversations(ACTIVE_PROJECT))
+    }
+
+    LaunchedEffect(Unit) { refreshHistory() }
+
+    androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Navy) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        Text("TESLTEC", color = Cyan, fontSize = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                        Text("The Eye of Sorrow Intelligence", color = Color.LightGray, fontSize = 11.sp)
+                    }
+                    Text("آزمایشی", color = Cyan, fontSize = 12.sp)
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    assistantProfiles.forEach { profile ->
+                        FilterChip(
+                            selected = assistantId.value == profile.id,
+                            onClick = { assistantId.value = profile.id; currentConversation.value = null; messages.clear() },
+                            label = { Text(profile.title) }
+                        )
+                    }
+                }
+
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Text("اتصال هوش مصنوعی", fontWeight = FontWeight.SemiBold)
+                            Text(if (showSettings.value) "تنظیمات" else "بستن", color = Cyan, modifier = Modifier.clickable { showSettings.value = !showSettings.value })
+                        }
+                        if (showSettings.value) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(ProviderKind.OPENAI, ProviderKind.ANTHROPIC, ProviderKind.GEMINI).forEach { kind ->
+                                    FilterChip(
+                                        selected = provider.value == kind,
+                                        onClick = {
+                                            provider.value = kind
+                                            model.value = when (kind) {
+                                                ProviderKind.OPENAI -> "gpt-4.1-mini"
+                                                ProviderKind.ANTHROPIC -> "claude-3-5-haiku-latest"
+                                                ProviderKind.GEMINI -> "gemini-2.5-flash"
+                                                else -> model.value
+                                            }
+                                            preferences.edit().putString("provider", kind.name).apply()
+                                        },
+                                        label = { Text(kind.name.lowercase().replaceFirstChar { it.uppercase() }) }
+                                    )
+                                }
+                            }
+                            OutlinedTextField(
+                                value = model.value,
+                                onValueChange = { model.value = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("شناسه مدل") },
+                                singleLine = true
+                            )
+                            OutlinedTextField(
+                                value = apiKeyInput.value,
+                                onValueChange = { apiKeyInput.value = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("کلید API") },
+                                placeholder = { Text(if (vault.hasKey(provider.value.name.lowercase())) "کلید ذخیره شده؛ برای جایگزینی وارد کن" else "کلید API را وارد کن") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
+                            )
+                            Button(
+                                onClick = {
+                                    val key = apiKeyInput.value.trim()
+                                    if (key.isNotEmpty()) {
+                                        runCatching { vault.put(provider.value.name.lowercase(), key) }
+                                            .onSuccess { apiKeyInput.value = ""; status.value = "کلید API به‌صورت رمز‌شده ذخیره شد." }
+                                            .onFailure { status.value = it.message ?: "ذخیره کلید ناموفق بود." }
+                                    } else {
+                                        status.value = if (vault.hasKey(provider.value.name.lowercase())) "برای این ارائه‌دهنده کلید ذخیره شده است." else "ابتدا کلید API را وارد کن."
+                                    }
+                                    preferences.edit().putString("model", model.value).apply()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("ذخیره تنظیمات") }
                         }
                     }
                 }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = prompt.value,
-                    onValueChange = { prompt.value = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("درخواستت را برای Tesltec بنویس…") },
-                    minLines = 2,
-                    shape = RoundedCornerShape(18.dp)
-                )
-                Button(onClick = { /* Chat engine is connected in the next implementation phase. */ }, modifier = Modifier.fillMaxWidth(), enabled = prompt.value.isNotBlank()) {
-                    Text("شروع گفتگو")
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (currentConversation.value == null) "گفتگوی جدید" else "گفتگو", fontWeight = FontWeight.SemiBold)
+                    Text("تاریخچه", color = Cyan, modifier = Modifier.clickable { currentConversation.value = null; messages.clear(); refreshHistory() })
                 }
-                Text("نسخه آزمایشی اولیه · موتور هوش مصنوعی هنوز متصل نشده است", modifier = Modifier.fillMaxWidth(), color = Color.Gray, fontSize = 11.sp, textAlign = TextAlign.Center)
+
+                if (currentConversation.value == null && messages.isEmpty()) {
+                    LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(history, key = { it.id }) { item ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    currentConversation.value = item.id
+                                    assistantId.value = item.assistantId
+                                    messages.clear()
+                                    messages.addAll(conversations.getMessages(item.id))
+                                },
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))
+                            ) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(item.title, fontWeight = FontWeight.Medium)
+                                    Text(assistantProfiles.firstOrNull { it.id == item.assistantId }?.title ?: item.assistantId, color = Cyan, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                        if (history.isEmpty()) item { Text("هنوز گفتگویی ثبت نشده است.", color = Color.Gray) }
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(messages, key = { it.id }) { message ->
+                            Card(
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (message.role == "user") Color(0xFF173B50) else Color(0xFF10283A)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(message.content, modifier = Modifier.padding(12.dp), color = Color(0xFFF2F7FA))
+                            }
+                        }
+                        if (busy.value) item { CircularProgressIndicator(color = Cyan) }
+                    }
+                }
+
+                Text(status.value, color = Color(0xFF9FB3C2), fontSize = 11.sp)
+
+                OutlinedTextField(
+                    value = draft.value,
+                    onValueChange = { draft.value = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("پیامت را بنویس…") },
+                    minLines = 2,
+                    maxLines = 5,
+                    shape = RoundedCornerShape(16.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            val text = draft.value.trim()
+                            if (text.isEmpty() || busy.value) return@Button
+                            if (!vault.hasKey(provider.value.name.lowercase())) {
+                                status.value = "ابتدا کلید API این ارائه‌دهنده را ذخیره کن."
+                                showSettings.value = true
+                                return@Button
+                            }
+                            busy.value = true
+                            draft.value = ""
+                            scope.launch {
+                                try {
+                                    var conversationId = currentConversation.value
+                                    if (conversationId == null) {
+                                        conversationId = conversations.createConversation(
+                                            text.take(70), assistantId.value, ACTIVE_PROJECT
+                                        )
+                                        currentConversation.value = conversationId
+                                    }
+                                    conversations.addMessage(conversationId, "user", text)
+                                    messages.add(StoredChatMessage("local-${System.nanoTime()}", conversationId, "user", text, System.currentTimeMillis()))
+                                    val profile = assistantProfiles.first { it.id == assistantId.value }
+                                    val prior = conversations.getMessages(conversationId)
+                                    val promptMessages = listOf(ModelMessage("system", profile.systemPrompt)) +
+                                        prior.map { ModelMessage(it.role, it.content) }
+                                    val client = HttpModelProvider(
+                                        ProviderConfig(
+                                            id = provider.value.name.lowercase(),
+                                            kind = provider.value,
+                                            model = model.value.trim()
+                                        ),
+                                        vault
+                                    )
+                                    val answer = client.complete(promptMessages)
+                                    conversations.addMessage(conversationId, "assistant", answer.content)
+                                    messages.add(StoredChatMessage("local-${System.nanoTime()}", conversationId, "assistant", answer.content, System.currentTimeMillis()))
+                                    status.value = "پاسخ دریافت شد."
+                                    refreshHistory()
+                                } catch (error: Exception) {
+                                    status.value = error.message ?: "ارتباط با ارائه‌دهنده ناموفق بود."
+                                } finally {
+                                    busy.value = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        enabled = !busy.value && draft.value.isNotBlank()
+                    ) { Text(if (busy.value) "در حال پاسخ…" else "ارسال پیام") }
+                    Button(
+                        onClick = {
+                            currentConversation.value = null
+                            messages.clear()
+                            assistantId.value = "general"
+                            draft.value = ""
+                        },
+                        enabled = !busy.value
+                    ) { Text("گفتگوی تازه") }
+                }
             }
         }
     }
