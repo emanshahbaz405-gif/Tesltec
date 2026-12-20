@@ -44,6 +44,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.tesltec.app.assistants.AssistantProfileRecord
+import ai.tesltec.app.assistants.AssistantProfileStore
 import ai.tesltec.app.chat.ConversationStore
 import ai.tesltec.app.chat.ConversationSummary
 import ai.tesltec.app.chat.StoredChatMessage
@@ -58,14 +60,6 @@ private val Navy = Color(0xFF071827)
 private val Cyan = Color(0xFF42D6E8)
 private const val ACTIVE_PROJECT = "personal"
 
-private data class AssistantProfile(val id: String, val title: String, val systemPrompt: String)
-
-private val assistantProfiles = listOf(
-    AssistantProfile("general", "عمومی", "You are Tesltec, a helpful Persian-first personal assistant. Be accurate and clearly state uncertainty."),
-    AssistantProfile("ilianalift", "ایلیانا لیفت", "You are the IlianaLift business assistant. Help with elevator business operations, customer communication, quotations and company workflows. Do not invent prices or technical specifications."),
-    AssistantProfile("coding", "برنامه‌نویسی", "You are a senior software engineering assistant. Explain changes, preserve existing architecture and never claim code was tested unless it was."),
-    AssistantProfile("engineering", "مهندسی آسانسور", "You are an elevator engineering assistant. Distinguish verified engineering calculations from estimates and require applicable standards and project data.")
-)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -94,6 +88,8 @@ private fun TesltecApp(activity: ComponentActivity) {
     val context = activity
     val vault = remember { AndroidApiKeyVault(context) }
     val conversations = remember { ConversationStore(context) }
+    val assistantStore = remember { AssistantProfileStore(context) }
+    val assistantProfiles = remember { mutableStateListOf<AssistantProfileRecord>().apply { addAll(assistantStore.list()) } }
     val scope = rememberCoroutineScope()
     val preferences = remember { context.getSharedPreferences("tesltec_chat_settings", 0) }
 
@@ -108,6 +104,9 @@ private fun TesltecApp(activity: ComponentActivity) {
     val history = remember { mutableStateListOf<ConversationSummary>() }
     val messages = remember { mutableStateListOf<StoredChatMessage>() }
     val showSettings = remember { mutableStateOf(true) }
+    val showAssistantManager = remember { mutableStateOf(false) }
+    val customAssistantTitle = remember { mutableStateOf("") }
+    val customAssistantPrompt = remember { mutableStateOf("") }
 
     fun refreshHistory() {
         history.clear()
@@ -137,6 +136,43 @@ private fun TesltecApp(activity: ComponentActivity) {
                             onClick = { assistantId.value = profile.id; currentConversation.value = null; messages.clear() },
                             label = { Text(profile.title) }
                         )
+                    }
+                    Text("مدیریت", color = Cyan, modifier = Modifier.clickable { showAssistantManager.value = !showAssistantManager.value })
+                }
+                if (showAssistantManager.value) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("ساخت دستیار تخصصی", fontWeight = FontWeight.SemiBold)
+                            OutlinedTextField(
+                                value = customAssistantTitle.value,
+                                onValueChange = { customAssistantTitle.value = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("نام دستیار") },
+                                singleLine = true
+                            )
+                            OutlinedTextField(
+                                value = customAssistantPrompt.value,
+                                onValueChange = { customAssistantPrompt.value = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("دستورالعمل تخصصی") },
+                                minLines = 2
+                            )
+                            Button(
+                                onClick = {
+                                    val id = "custom_${System.currentTimeMillis()}"
+                                    runCatching {
+                                        assistantStore.saveCustom(id, customAssistantTitle.value, customAssistantPrompt.value)
+                                        assistantProfiles.clear()
+                                        assistantProfiles.addAll(assistantStore.list())
+                                        assistantId.value = id
+                                        customAssistantTitle.value = ""
+                                        customAssistantPrompt.value = ""
+                                        showAssistantManager.value = false
+                                    }.onFailure { status.value = it.message ?: "ساخت دستیار ناموفق بود." }
+                                },
+                                enabled = customAssistantTitle.value.isNotBlank() && customAssistantPrompt.value.isNotBlank()
+                            ) { Text("ذخیره دستیار") }
+                        }
                     }
                 }
 
