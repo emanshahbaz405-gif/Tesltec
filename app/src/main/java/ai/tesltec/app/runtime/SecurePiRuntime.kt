@@ -166,7 +166,11 @@ class SecurePiRuntime(
             probe.destroyForcibly()
             error("بررسی نسخه Node بیش از زمان مجاز طول کشید.")
         }
-        val output = probe.inputStream.use { it.readNBytes(128).toString(Charsets.UTF_8).trim() }
+        val output = probe.inputStream.use { stream ->
+            val bytes = ByteArray(128)
+            val count = stream.read(bytes)
+            if (count <= 0) "" else String(bytes, 0, count, Charsets.UTF_8).trim()
+        }
         check(probe.exitValue() == 0) { "اجرای Node برای بررسی نسخه ناموفق بود." }
         val match = Regex("^v(\\d+)\\.(\\d+)\\.(\\d+)$").matchEntire(output)
             ?: error("نسخه Node قابل تشخیص نیست.")
