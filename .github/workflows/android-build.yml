@@ -36,6 +36,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Fetch and verify pinned Aether ARM64 runtime assets
+        run: bash .github/scripts/prepare-aether-runtime.sh
+
       - name: Run unit tests and assemble debug APK
         run: ./gradlew --no-daemon :core:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug
 
