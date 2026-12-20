@@ -166,9 +166,13 @@ class HttpModelProvider(
             }
             ProviderKind.OPENAI_COMPATIBLE -> error("برای ارائه‌دهنده سازگار، نشانی HTTPS لازم است.")
         }
-        val uri = URI(raw)
+        require(raw.length <= 2048 && raw.none(Char::isWhitespace)) { "نشانی ارائه‌دهنده بیش از حد طولانی یا دارای فاصله است." }
+        val uri = runCatching { URI(raw) }.getOrElse {
+            throw IllegalArgumentException("ساختار نشانی ارائه‌دهنده معتبر نیست.")
+        }
         require(uri.scheme.equals("https", ignoreCase = true)) { "فقط نشانی HTTPS پذیرفته می‌شود." }
-        require(!uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null) {
+        require(!uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null &&
+            (uri.port == -1 || uri.port in 1..65535)) {
             "نشانی ارائه‌دهنده معتبر نیست."
         }
         require(uri.rawQuery == null || (config.kind == ProviderKind.GEMINI && streaming && uri.rawQuery == "alt=sse")) {
