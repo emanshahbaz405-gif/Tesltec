@@ -4,7 +4,14 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.KeyStore
 import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 data class ConversationSummary(
     val id: String,
@@ -25,6 +32,10 @@ data class StoredChatMessage(
 class ConversationStore(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DB_NAME, null, DB_VERSION) {
 
+    override fun onConfigure(db: SQLiteDatabase) {
+        db.setForeignKeyConstraintsEnabled(true)
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE conversations (
@@ -41,7 +52,7 @@ class ConversationStore(context: Context) :
                 id TEXT PRIMARY KEY NOT NULL,
                 conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
                 role TEXT NOT NULL,
-                content TEXT NOT NULL,
+                content BLOB NOT NULL,
                 created_at INTEGER NOT NULL
             )""".trimIndent()
         )
@@ -78,11 +89,13 @@ class ConversationStore(context: Context) :
             val exists = db.query("conversations", arrayOf("id"), "id = ?", arrayOf(conversationId), null, null, null).use { it.moveToFirst() }
             check(exists) { "گفتگو پیدا نشد." }
             val now = System.currentTimeMillis()
+            val messageId = UUID.randomUUID().toString()
+            val encryptedContent = encryptMessage(messageId, conversationId, role, content)
             db.insertOrThrow("chat_messages", null, ContentValues().apply {
-                put("id", UUID.randomUUID().toString())
+                put("id", messageId)
                 put("conversation_id", conversationId)
                 put("role", role)
-                put("content", content)
+                put("content", encryptedContent)
                 put("created_at", now)
             })
             db.update("conversations", ContentValues().apply { put("updated_at", now) }, "id = ?", arrayOf(conversationId))
@@ -123,10 +136,13 @@ class ConversationStore(context: Context) :
             arrayOf(conversationId),
             null, null, "created_at ASC", limit.toString()
         ).use { cursor ->
-            while (cursor.moveToNext()) rows += StoredChatMessage(
-                cursor.getString(0), cursor.getString(1), cursor.getString(2),
-                cursor.getString(3), cursor.getLong(4)
-            )
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(0)
+                val conversationId = cursor.getString(1)
+                val role = cursor.getString(2)
+                val content = decryptMessage(id, conversationId, role, cursor.getBlob(3))
+                rows += StoredChatMessage(id, conversationId, role, content, cursor.getLong(4))
+            }
         }
         return rows
     }
@@ -137,6 +153,39 @@ class ConversationStore(context: Context) :
         return writableDatabase.delete("conversations", "id = ? AND project_id = ?", arrayOf(id, projectId)) > 0
     }
 
+    private fun encryptMessage(id: String, conversationId: String, role: String, plain: String): ByteArray {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, memoryKey())
+        cipher.updateAAD("$id|$conversationId|$role".toByteArray(Charsets.UTF_8))
+        return cipher.iv + cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun decryptMessage(id: String, conversationId: String, role: String, payload: ByteArray): String {
+        require(payload.size > 12) { "پیام رمز‌شده نامعتبر است." }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, memoryKey(), GCMParameterSpec(128, payload.copyOfRange(0, 12)))
+        cipher.updateAAD("$id|$conversationId|$role".toByteArray(Charsets.UTF_8))
+        return String(cipher.doFinal(payload.copyOfRange(12, payload.size)), Charsets.UTF_8)
+    }
+
+    private fun memoryKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setKeySize(256)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
     private fun validateProject(id: String) {
         require(id.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { "شناسه پروژه نامعتبر است." }
     }
@@ -144,6 +193,7 @@ class ConversationStore(context: Context) :
     companion object {
         private const val DB_NAME = "tesltec_conversations.db"
         private const val DB_VERSION = 1
+        private const val KEY_ALIAS = "tesltec.conversations.v1"
         private const val MAX_MESSAGE_CHARS = 200_000
     }
 }
