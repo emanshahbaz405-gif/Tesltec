@@ -36,6 +36,12 @@ class AlpineRuntimeHostInstrumentedTest {
     fun nodeRuntimeMeetsPiMinimumVersion() = runBlocking {
         val result = AlpineRuntimeHost(context).ensureNode()
         assertEquals("Node.js bootstrap failed: ${result.stderr}", 0, result.exitCode)
-        assertTrue("Node version was not reported: ${result.stdout}", result.stdout.contains("v22."))
+        val match = Regex("v(\\d+)\\.(\\d+)\\.(\\d+)").find(result.stdout)
+        assertTrue("Node version was not reported: ${result.stdout}", match != null)
+        val version = match!!.groupValues.drop(1).map(String::toInt)
+        assertTrue(
+            "Node.js is below 22.19.0: ${result.stdout}",
+            version[0] > 22 || (version[0] == 22 && version[1] >= 19),
+        )
     }
 }
