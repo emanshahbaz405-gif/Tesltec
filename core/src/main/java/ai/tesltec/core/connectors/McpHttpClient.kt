@@ -2,7 +2,7 @@ package ai.tesltec.core.connectors
 
 import ai.tesltec.core.model.ApiKeySource
 import java.net.URI
-import java.util.UUID
+import java.util.concurrent.TimeUnit
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -21,7 +21,7 @@ class McpHttpClient(
     private val endpoint: String,
     private val credentials: ApiKeySource,
     private val approvalGate: McpApprovalGate,
-    private val client: OkHttpClient = OkHttpClient()
+    private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
 ) {
     private var sessionId: String? = null
     private var requestId = 0
@@ -30,7 +30,7 @@ class McpHttpClient(
     init {
         require(serverId.matches(Regex("[A-Za-z0-9_.-]{1,64}")))
         val uri = URI(endpoint)
-        require(uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null) {
+        require(uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null && uri.rawQuery == null) {
             "سرور MCP باید نشانی HTTPS معتبر داشته باشد."
         }
     }
@@ -98,12 +98,28 @@ class McpHttpClient(
             require(response.header("Content-Type").orEmpty().contains("application/json", true)) {
                 "این نسخه فقط پاسخ JSON از MCP را می‌پذیرد؛ پاسخ SSE هنوز پشتیبانی نمی‌شود."
             }
-            val raw = response.body?.string().orEmpty()
-            require(raw.length <= MAX_RESPONSE_CHARS)
+            val raw = readBoundedBody(response.body?.byteStream(), MAX_RESPONSE_CHARS)
             if (!response.isSuccessful) error("درخواست MCP ناموفق بود (HTTP ${response.code}).")
             val json = JSONObject(raw)
             if (json.has("error")) error("سرور MCP خطای JSON-RPC برگرداند.")
             return json
+        }
+    }
+
+    private fun readBoundedBody(input: java.io.InputStream?, maxBytes: Int): String {
+        if (input == null) return ""
+        return input.use { stream ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= maxBytes) { "پاسخ MCP بیش از حد مجاز است." }
+                output.write(buffer, 0, count)
+            }
+            output.toString(Charsets.UTF_8.name())
         }
     }
 
