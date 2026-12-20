@@ -119,6 +119,7 @@ class SecurePiRuntime(
             }
             Result.success(Unit)
         } catch (failure: Throwable) {
+            if (failure is CancellationException) throw failure
             state = State.FAILED
             callbacks.onRuntimeError(failure.message ?: "راه‌اندازی موتور Pi ناموفق بود.")
             stop()
@@ -127,7 +128,7 @@ class SecurePiRuntime(
     }
 
     suspend fun send(request: PiBridgeRequest): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             check(state == State.RUNNING && alive.get()) { "موتور Pi فعال نیست." }
             val line = request.toJsonLine()
             require(line.length <= MAX_STDIN_LINE) { "درخواست از حد مجاز بزرگ‌تر است." }
@@ -137,6 +138,11 @@ class SecurePiRuntime(
                 activeWriter.newLine()
                 activeWriter.flush()
             }
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            Result.failure(failure)
         }
     }
 
