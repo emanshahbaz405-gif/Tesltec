@@ -72,7 +72,7 @@ class AlpineRuntimeHost(context: Context) {
             check(java.nio.file.Files.exists(File(rootfs, "bin").toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) && File(rootfs, "usr").isDirectory) {
                 "ساختار RootFS ناقص است."
             }
-            refreshGuestResolver(rootfs)
+            refreshGuestResolver(rootfs, force = true)
             File(staging, ".installed").writeText("tesltec-alpine-arm64-v1\n")
 
             promoteAtomically()
@@ -157,16 +157,16 @@ class AlpineRuntimeHost(context: Context) {
             File(runtime, "host/libexec/proot/loader").isFile &&
             nativeProot.isFile
 
-    private fun refreshGuestResolver(rootfs: File) {
+    private fun refreshGuestResolver(rootfs: File, force: Boolean = false) {
         val resolvConf = File(rootfs, "etc/resolv.conf")
         val existing = if (java.nio.file.Files.isSymbolicLink(resolvConf.toPath())) null
             else runCatching { if (resolvConf.isFile) resolvConf.readText() else null }.getOrNull()
-        if (existing != null && !existing.startsWith(RESOLV_MARKER)) return
+        if (!force && existing != null && !existing.startsWith(RESOLV_MARKER)) return
 
         val connectivity = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val active = runCatching { connectivity?.activeNetwork }.getOrNull()
         val networks = buildList<Network> {
-            active?.let(::add)
+            active?.let { add(it) }
             runCatching { connectivity?.allNetworks?.toList() }.getOrNull()
                 ?.filter { it != active }
                 ?.let(::addAll)
