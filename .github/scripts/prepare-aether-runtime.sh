@@ -52,7 +52,7 @@ download_verified "pi-bridge/src/protocol-output.ts" "2132a0d7cf819827a8bb55ede4
 
 (
   cd "${BRIDGE_WORK}"
-  npm ci --no-audit --no-fund
+  npm ci --legacy-peer-deps --no-audit --no-fund
   npm test
 )
 
