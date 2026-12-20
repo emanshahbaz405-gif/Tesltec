@@ -37,7 +37,7 @@ class HttpModelProvider(
     override suspend fun complete(messages: List<ModelMessage>): ModelMessage = withContext(Dispatchers.IO) {
         require(config.enabled) { "ارائه‌دهنده غیرفعال است." }
         require(config.id.matches(Regex("[A-Za-z0-9_.-]{1,64}"))) { "شناسه ارائه‌دهنده نامعتبر است." }
-        require(config.model.isNotBlank() && config.model.length <= 160) { "مدل انتخاب‌شده معتبر نیست." }
+        require(config.model.matches(Regex("[A-Za-z0-9._:/-]{1,160}"))) { "مدل انتخاب‌شده معتبر نیست." }
         require(messages.isNotEmpty()) { "پیام گفتگو خالی است." }
         require(messages.sumOf { it.content.length } <= MAX_PROMPT_CHARS) { "متن گفتگو بیش از حد مجاز است." }
 
@@ -99,7 +99,7 @@ class HttpModelProvider(
         }
         val uri = URI(raw)
         require(uri.scheme.equals("https", ignoreCase = true)) { "فقط نشانی HTTPS پذیرفته می‌شود." }
-        require(!uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null) {
+        require(!uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null && uri.rawQuery == null) {
             "نشانی ارائه‌دهنده معتبر نیست."
         }
         return raw
