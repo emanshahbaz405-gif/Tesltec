@@ -37,10 +37,10 @@ download_verified "app/src/main/assets/runtimes/alpine/arm64-v8a/rootfs.tar.gz" 
 mkdir -p "${JNI_DEST}"
 cp "${ALPINE_DEST}/proot.bin" "${JNI_DEST}/libproot.so"
 {
-  printf 'proot.sha256=%s\\n' "$(sha256sum "${JNI_DEST}/libproot.so" | awk '{print $1}')"
-  printf 'loader.sha256=%s\\n' "$(sha256sum "${ALPINE_DEST}/loader.bin" | awk '{print $1}')"
-  printf 'libtalloc.sha256=%s\\n' "$(sha256sum "${ALPINE_DEST}/libtalloc.so.2" | awk '{print $1}')"
-  printf 'rootfs.sha256=%s\\n' "$(sha256sum "${ALPINE_DEST}/rootfs.tar.gz" | awk '{print $1}')"
+  printf 'proot.sha256=%s\n' "$(sha256sum "${JNI_DEST}/libproot.so" | awk '{print $1}')"
+  printf 'loader.sha256=%s\n' "$(sha256sum "${ALPINE_DEST}/loader.bin" | awk '{print $1}')"
+  printf 'libtalloc.sha256=%s\n' "$(sha256sum "${ALPINE_DEST}/libtalloc.so.2" | awk '{print $1}')"
+  printf 'rootfs.sha256=%s\n' "$(sha256sum "${ALPINE_DEST}/rootfs.tar.gz" | awk '{print $1}')"
 } > "${ALPINE_DEST}/runtime-manifest.properties"
 
 # Rebuild the exact Pi bridge used by Aether instead of trusting a prebuilt binary.
