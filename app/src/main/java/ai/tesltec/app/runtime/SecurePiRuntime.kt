@@ -69,10 +69,15 @@ class SecurePiRuntime(
             val node = requirePrivateFile(nodeExecutable, privateRoot, executable = true)
             validateNodeVersion(node)
             val bridge = requirePrivateFile(bridgeEntrypoint, privateRoot, executable = false)
-            val workspace = File(workspacesRoot, projectId)
-            if (!workspace.exists()) check(workspace.mkdirs()) { "ساخت فضای کاری پروژه ناموفق بود." }
+            if (!workspacesRoot.exists()) check(workspacesRoot.mkdirs()) { "ساخت فضای کاری ناموفق بود." }
+            val safeWorkspacesRoot = workspacesRoot.canonicalFile
+            check(safeWorkspacesRoot.toPath().startsWith(privateRoot.toPath())) {
+                "ریشه فضای کاری خارج از فضای خصوصی برنامه است."
+            }
+            val workspace = File(safeWorkspacesRoot, projectId)
+            if (!workspace.exists()) check(workspace.mkdir()) { "ساخت فضای کاری پروژه ناموفق بود." }
             val safeWorkspace = workspace.canonicalFile
-            check(safeWorkspace.toPath().startsWith(workspacesRoot.canonicalFile.toPath())) {
+            check(safeWorkspace.toPath().startsWith(safeWorkspacesRoot.toPath())) {
                 "مسیر فضای کاری خارج از محدوده مجاز است."
             }
 
@@ -81,7 +86,12 @@ class SecurePiRuntime(
                 .redirectErrorStream(false)
             builder.environment().clear()
             builder.environment()["HOME"] = safeWorkspace.absolutePath
-            builder.environment()["TMPDIR"] = File(safeWorkspace, "tmp").apply { mkdirs() }.absolutePath
+            val tempDirectory = File(safeWorkspace, "tmp")
+            if (!tempDirectory.exists()) check(tempDirectory.mkdir()) { "ساخت پوشه موقت ناموفق بود." }
+            check(tempDirectory.canonicalFile.toPath().startsWith(safeWorkspace.toPath())) {
+                "مسیر پوشه موقت خارج از فضای کاری پروژه است."
+            }
+            builder.environment()["TMPDIR"] = tempDirectory.canonicalPath
             builder.environment()["PATH"] = File(runtimeRoot, "bin").canonicalPath
             builder.environment()["LANG"] = "C.UTF-8"
 
@@ -139,9 +149,10 @@ class SecurePiRuntime(
         val child = process
         if (child != null && child.isAlive) {
             child.destroy()
-            repeat(20) {
-                if (!child.isAlive) return@repeat
+            var waitCount = 0
+            while (child.isAlive && waitCount < 20) {
                 delay(50)
+                waitCount++
             }
             if (child.isAlive) child.destroyForcibly()
         }
@@ -175,8 +186,7 @@ class SecurePiRuntime(
         val match = Regex("^v(\\d+)\\.(\\d+)\\.(\\d+)$").matchEntire(output)
             ?: error("نسخه Node قابل تشخیص نیست.")
         val version = match.groupValues.drop(1).map(String::toInt)
-        val supported = version[0] > 22 ||
-            (version[0] == 22 && (version[1] > 19 || (version[1] == 19 && version[2] >= 0)))
+        val supported = version[0] > 22 || (version[0] == 22 && version[1] >= 19)
         check(supported) { "نسخه Node باید حداقل 22.19.0 باشد." }
     }
 
@@ -192,6 +202,7 @@ class SecurePiRuntime(
     private suspend fun readBoundedLines(input: InputStream, maxChars: Int, onLine: (String) -> Unit) {
         val line = StringBuilder()
         val buffer = ByteArray(4096)
+        var discardingOversizedLine = false
         try {
             while (currentCoroutineContext().isActive) {
                 val count = withContext(Dispatchers.IO) { input.read(buffer) }
@@ -199,12 +210,14 @@ class SecurePiRuntime(
                 for (index in 0 until count) {
                     val char = (buffer[index].toInt() and 0xff).toChar()
                     if (char == '\n') {
-                        onLine(line.toString().trimEnd('\r'))
+                        if (!discardingOversizedLine) onLine(line.toString().trimEnd('\r'))
                         line.setLength(0)
-                    } else if (line.length < maxChars) {
+                        discardingOversizedLine = false
+                    } else if (!discardingOversizedLine && line.length < maxChars) {
                         line.append(char)
-                    } else {
+                    } else if (!discardingOversizedLine) {
                         line.setLength(0)
+                        discardingOversizedLine = true
                         callbacks.onRuntimeError("یک خط خروجی موتور از حد مجاز عبور کرد و کنار گذاشته شد.")
                     }
                 }
