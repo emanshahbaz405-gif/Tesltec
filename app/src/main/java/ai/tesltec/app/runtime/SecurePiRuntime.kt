@@ -110,13 +110,13 @@ class SecurePiRuntime(
             stderrJob = childScope.launch { readBoundedLines(child.errorStream, MAX_STDERR_LINE) { line ->
                 if (line.isNotBlank()) callbacks.onRuntimeError(redact(line).take(500))
             } }
+            state = State.RUNNING
             monitorJob = childScope.launch {
                 val exit = withContext(Dispatchers.IO) { child.waitFor() }
                 alive.set(false)
                 if (state != State.STOPPING) state = State.FAILED
                 callbacks.onRuntimeStopped(exit)
             }
-            state = State.RUNNING
             Result.success(Unit)
         } catch (failure: Throwable) {
             state = State.FAILED
