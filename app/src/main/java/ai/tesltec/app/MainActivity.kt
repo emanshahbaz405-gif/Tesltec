@@ -1,6 +1,9 @@
 package ai.tesltec.app
 
 import android.os.Bundle
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
@@ -290,7 +293,16 @@ private fun TesltecApp(activity: ComponentActivity) {
                     }
                 }
 
-                Text(status.value, color = Color(0xFF9FB3C2), fontSize = 11.sp)
+                Text(
+                    status.value,
+                    color = when {
+                        status.value.contains("موفق") || status.value.contains("ذخیره شد") -> Color(0xFF69D391)
+                        status.value.contains("خطا") || status.value.contains("ناموفق") || status.value.contains("قطع") || status.value.contains("لغو") -> Color(0xFFFFB36B)
+                        busy.value -> Cyan
+                        else -> Color(0xFF9FB3C2)
+                    },
+                    fontSize = 11.sp
+                )
 
                 OutlinedTextField(
                     value = draft.value,
@@ -346,14 +358,21 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     status.value = "پاسخ دریافت شد."
                                     refreshHistory()
                                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                    status.value = "درخواست توسط کاربر لغو شد."
+                                    draft.value = text
+                                    status.value = "درخواست لغو شد؛ می‌توانی دوباره تلاش کنی."
                                     assistantMessageId?.let { id ->
                                         val index = messages.indexOfFirst { it.id == id }
                                         if (index >= 0 && messages[index].content.isBlank()) messages.removeAt(index)
                                     }
                                     throw cancelled
                                 } catch (error: Exception) {
-                                    status.value = error.message ?: "ارتباط با ارائه‌دهنده ناموفق بود."
+                                    draft.value = text
+                                    status.value = when (error) {
+                                        is SocketTimeoutException -> "مهلت پاسخ تمام شد؛ اتصال را بررسی و دوباره تلاش کن."
+                                        is UnknownHostException -> "نشانی سرور پیدا نشد؛ اینترنت یا Endpoint را بررسی کن."
+                                        is IOException -> "ارتباط شبکه قطع شد؛ پیام حفظ شده و امکان تلاش دوباره وجود دارد."
+                                        else -> error.message ?: "ارتباط با ارائه‌دهنده ناموفق بود."
+                                    }
                                 } finally {
                                     busy.value = false
                                     activeRequest.value = null
