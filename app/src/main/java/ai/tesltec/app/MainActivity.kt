@@ -266,17 +266,13 @@ private fun TesltecApp(activity: ComponentActivity) {
                             draft.value = ""
                             scope.launch {
                                 try {
-                                    var conversationId = currentConversation.value
-                                    if (conversationId == null) {
-                                        conversationId = conversations.createConversation(
-                                            text.take(70), assistantId.value, ACTIVE_PROJECT
-                                        )
-                                        currentConversation.value = conversationId
-                                    }
-                                    conversations.addMessage(conversationId, "user", text)
-                                    messages.add(StoredChatMessage("local-${System.nanoTime()}", conversationId, "user", text, System.currentTimeMillis()))
+                                    val activeConversationId = currentConversation.value
+                                        ?: conversations.createConversation(text.take(70), assistantId.value, ACTIVE_PROJECT)
+                                            .also { currentConversation.value = it }
+                                    conversations.addMessage(activeConversationId, "user", text)
+                                    messages.add(StoredChatMessage("local-${System.nanoTime()}", activeConversationId, "user", text, System.currentTimeMillis()))
                                     val profile = assistantProfiles.first { it.id == assistantId.value }
-                                    val prior = conversations.getMessages(conversationId)
+                                    val prior = conversations.getMessages(activeConversationId)
                                     val promptMessages = listOf(ModelMessage("system", profile.systemPrompt)) +
                                         prior.map { ModelMessage(it.role, it.content) }
                                     val client = HttpModelProvider(
@@ -288,8 +284,8 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         vault
                                     )
                                     val answer = client.complete(promptMessages)
-                                    conversations.addMessage(conversationId, "assistant", answer.content)
-                                    messages.add(StoredChatMessage("local-${System.nanoTime()}", conversationId, "assistant", answer.content, System.currentTimeMillis()))
+                                    conversations.addMessage(activeConversationId, "assistant", answer.content)
+                                    messages.add(StoredChatMessage("local-${System.nanoTime()}", activeConversationId, "assistant", answer.content, System.currentTimeMillis()))
                                     status.value = "پاسخ دریافت شد."
                                     refreshHistory()
                                 } catch (error: Exception) {
