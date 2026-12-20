@@ -71,7 +71,7 @@ class AlpineRuntimeHost(context: Context) {
             }
 
             check(File(rootfs, "etc/alpine-release").isFile) { "فایل نسخه Alpine در RootFS وجود ندارد." }
-            check(File(rootfs, "bin").exists() && File(rootfs, "usr").isDirectory) {
+            check(java.nio.file.Files.exists(File(rootfs, "bin").toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) && File(rootfs, "usr").isDirectory) {
                 "ساختار RootFS ناقص است."
             }
             File(staging, ".installed").writeText("tesltec-alpine-arm64-v1\n")
@@ -199,7 +199,8 @@ class AlpineRuntimeHost(context: Context) {
     }
 
     private fun extractTarSafely(input: InputStream, destination: File) {
-        val root = destination.canonicalFile
+        val root = destination.toPath().toAbsolutePath().normalize()
+        val symlinkPaths = mutableSetOf<java.nio.file.Path>()
         var totalBytes = 0L
         var entries = 0
         TarArchiveInputStream(input).use { tar ->
@@ -211,10 +212,20 @@ class AlpineRuntimeHost(context: Context) {
                 check(name.isNotBlank() && !name.startsWith("/") && !name.split('/').contains("..")) {
                     "مسیر ناامن در آرشیو RootFS شناسایی شد."
                 }
-                val target = File(root, name).canonicalFile
-                check(target.path == root.path || target.path.startsWith(root.path + File.separator)) {
+                val relative = java.nio.file.Paths.get(name).normalize()
+                check(!relative.isAbsolute && relative.none { it.toString() == ".." }) {
+                    "مسیر ناامن در آرشیو RootFS شناسایی شد."
+                }
+                val targetPath = root.resolve(relative).normalize()
+                check(targetPath.startsWith(root) && targetPath != root) {
                     "مسیر RootFS از محدوده نصب خارج شده است."
                 }
+                var ancestor = targetPath.parent
+                while (ancestor != null && ancestor != root) {
+                    check(ancestor !in symlinkPaths) { "ورود به مسیر پیوندی هنگام استخراج RootFS مجاز نیست." }
+                    ancestor = ancestor.parent
+                }
+                val target = targetPath.toFile()
                 when {
                     entry.isDirectory -> {
                         check(target.mkdirs() || target.isDirectory) { "ساخت پوشه RootFS ناموفق بود." }
@@ -222,31 +233,35 @@ class AlpineRuntimeHost(context: Context) {
                     }
                     entry.isSymbolicLink -> {
                         val link = entry.linkName
-                        check(link.isNotBlank() && !File(link).isAbsolute) { "پیوند مطلق در RootFS مجاز نیست." }
-                        val resolved = File(target.parentFile, link).canonicalFile
-                        check(resolved.path == root.path || resolved.path.startsWith(root.path + File.separator)) {
-                            "پیوند خارج از RootFS مجاز نیست."
-                        }
+                        check(link.isNotBlank() && !link.contains('\u0000')) { "پیوند RootFS معتبر نیست." }
+                        val resolved = if (link.startsWith("/")) root.resolve(link.removePrefix("/"))
+                            else targetPath.parent.resolve(link)
+                        check(resolved.normalize().startsWith(root)) { "پیوند خارج از RootFS مجاز نیست." }
                         target.parentFile?.mkdirs()
                         Os.symlink(link, target.absolutePath)
+                        symlinkPaths.add(targetPath)
                     }
                     entry.isLink -> {
                         val linkName = entry.linkName.removePrefix("./")
                         check(linkName.isNotBlank() && !linkName.startsWith("/") && !linkName.split('/').contains("..")) {
                             "پیوند سخت‌افزاری ناامن در RootFS."
                         }
-                        val source = File(root, linkName).canonicalFile
-                        check(source.path.startsWith(root.path + File.separator) && source.isFile) {
+                        val sourceRelative = java.nio.file.Paths.get(linkName).normalize()
+                        check(!sourceRelative.isAbsolute && !sourceRelative.any { it.toString() == ".." }) {
+                            "مقصد پیوند سخت‌افزاری RootFS ناامن است."
+                        }
+                        val sourcePath = root.resolve(sourceRelative).normalize()
+                        check(sourcePath.startsWith(root) && java.nio.file.Files.isRegularFile(sourcePath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
                             "مقصد پیوند سخت‌افزاری RootFS معتبر نیست."
                         }
                         target.parentFile?.mkdirs()
-                        java.nio.file.Files.createLink(target.toPath(), source.toPath())
+                        java.nio.file.Files.createLink(targetPath, sourcePath)
                     }
                     entry.isFile -> {
                         totalBytes += entry.size
                         check(totalBytes <= MAX_EXPANDED_BYTES) { "حجم RootFS از سقف مجاز عبور کرد." }
                         target.parentFile?.mkdirs()
-                        tar.copyTo(target.outputStream())
+                        target.outputStream().use { output -> tar.copyTo(output) }
                         applyMode(target, entry.mode, directory = false)
                     }
                     else -> error("نوع فایل پشتیبانی‌نشده در RootFS: ${entry.name}")
