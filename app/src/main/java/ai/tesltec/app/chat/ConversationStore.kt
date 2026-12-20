@@ -58,7 +58,6 @@ class ConversationStore(context: Context) :
         )
         db.execSQL("CREATE INDEX conversations_project_updated ON conversations(project_id, updated_at DESC)")
         db.execSQL("CREATE INDEX messages_conversation_created ON chat_messages(conversation_id, created_at ASC)")
-        db.setForeignKeyConstraintsEnabled(true)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
