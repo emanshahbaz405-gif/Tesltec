@@ -54,7 +54,7 @@ class AlpineRuntimeHost(context: Context) {
             val hostLib = File(staging, "host/lib").apply { mkdirs() }
             val hostLoader = File(staging, "host/libexec/proot").apply { mkdirs() }
             val rootfs = File(staging, "rootfs").apply { mkdirs() }
-            copyAssetVerified(loaderAsset, File(hostLoader, "loader"), manifest.getProperty("loader.sha256"))
+            copyAssetVerified(loaderAsset, File(hostLoader, "loader"), manifest.getProperty("loader.sha256"), executable = true)
             copyAssetVerified(tallocAsset, File(hostLib, "libtalloc.so.2"), manifest.getProperty("libtalloc.sha256"))
 
             val expectedRootfs = manifest.getProperty("rootfs.sha256")
@@ -154,7 +154,7 @@ class AlpineRuntimeHost(context: Context) {
             nativeProot.isFile
 
     private fun loadManifest(): Properties = Properties().apply {
-        app.assets.open(manifestAsset).use(::load)
+        app.assets.open(manifestAsset).use { load(it) }
     }
 
     private fun verifyAsset(asset: String, expected: String) {
@@ -172,12 +172,13 @@ class AlpineRuntimeHost(context: Context) {
         }
     }
 
-    private fun copyAssetVerified(asset: String, destination: File, expected: String?) {
+    private fun copyAssetVerified(asset: String, destination: File, expected: String?, executable: Boolean = false) {
         require(!expected.isNullOrBlank()) { "هش فایل $asset در manifest وجود ندارد." }
         destination.parentFile?.mkdirs()
         app.assets.open(asset).use { input -> destination.outputStream().use { input.copyTo(it) } }
         verifyFile(destination, expected)
         destination.setReadable(true, true)
+        if (executable) destination.setExecutable(true, true)
     }
 
     private fun verifyFile(file: File, expected: String?) {
@@ -212,6 +213,7 @@ class AlpineRuntimeHost(context: Context) {
     private fun extractTarSafely(input: InputStream, destination: File) {
         val root = destination.toPath().toAbsolutePath().normalize()
         val symlinkPaths = mutableSetOf<java.nio.file.Path>()
+        val directoryModes = mutableListOf<Pair<File, Int>>()
         var totalBytes = 0L
         var entries = 0
         TarArchiveInputStream(input).use { tar ->
@@ -241,7 +243,7 @@ class AlpineRuntimeHost(context: Context) {
                 when {
                     entry.isDirectory -> {
                         check(target.mkdirs() || target.isDirectory) { "ساخت پوشه RootFS ناموفق بود." }
-                        applyMode(target, entry.mode, directory = true)
+                        directoryModes.add(target to entry.mode)
                     }
                     entry.isSymbolicLink -> {
                         val link = entry.linkName
@@ -280,6 +282,8 @@ class AlpineRuntimeHost(context: Context) {
                 }
             }
         }
+        directoryModes.sortedByDescending { it.first.toPath().nameCount }
+            .forEach { (directory, mode) -> applyMode(directory, mode, directory = true) }
     }
 
     private fun applyMode(file: File, mode: Int, directory: Boolean) {
