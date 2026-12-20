@@ -1,6 +1,8 @@
 package ai.tesltec.app.runtime
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.system.Os
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -70,6 +72,7 @@ class AlpineRuntimeHost(context: Context) {
             check(java.nio.file.Files.exists(File(rootfs, "bin").toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) && File(rootfs, "usr").isDirectory) {
                 "ساختار RootFS ناقص است."
             }
+            refreshGuestResolver(rootfs)
             File(staging, ".installed").writeText("tesltec-alpine-arm64-v1\n")
 
             promoteAtomically()
@@ -104,6 +107,7 @@ class AlpineRuntimeHost(context: Context) {
         require(command.isNotEmpty() && command.all { it.indexOf('\u0000') < 0 }) { "فرمان Runtime معتبر نیست." }
         require(projectId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { "شناسه پروژه معتبر نیست." }
         check(isInstalled()) { "Alpine هنوز نصب نشده است." }
+        refreshGuestResolver(File(runtime, "rootfs"))
         val workspace = File(workspaces, projectId)
         if (!workspace.exists()) check(workspace.mkdirs()) { "ساخت فضای کاری پروژه ناموفق بود." }
         val safeWorkspace = workspace.canonicalFile
@@ -152,6 +156,50 @@ class AlpineRuntimeHost(context: Context) {
             File(runtime, "host/lib/libtalloc.so.2").isFile &&
             File(runtime, "host/libexec/proot/loader").isFile &&
             nativeProot.isFile
+
+    private fun refreshGuestResolver(rootfs: File) {
+        val resolvConf = File(rootfs, "etc/resolv.conf")
+        val existing = if (java.nio.file.Files.isSymbolicLink(resolvConf.toPath())) null
+            else runCatching { if (resolvConf.isFile) resolvConf.readText() else null }.getOrNull()
+        if (existing != null && !existing.startsWith(RESOLV_MARKER)) return
+
+        val connectivity = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val active = runCatching { connectivity?.activeNetwork }.getOrNull()
+        val networks = buildList<Network> {
+            active?.let(::add)
+            runCatching { connectivity?.allNetworks?.toList() }.getOrNull()
+                ?.filter { it != active }
+                ?.let(::addAll)
+        }
+        val dns = networks.flatMap { network ->
+            runCatching { connectivity?.getLinkProperties(network)?.dnsServers.orEmpty() }
+                .getOrDefault(emptyList())
+        }.mapNotNull { address -> address.hostAddress?.trim() }
+            .filter { address ->
+                address.isNotBlank() && !address.contains('%') &&
+                    !Regex("^fe[89ab][0-9a-f]:", RegexOption.IGNORE_CASE).containsMatchIn(address)
+            }
+            .distinct()
+            .take(3)
+            .ifEmpty { listOf("1.1.1.1", "8.8.8.8") }
+
+        val content = buildString {
+            appendLine(RESOLV_MARKER)
+            dns.forEach { appendLine("nameserver $it") }
+            appendLine("options timeout:2 attempts:2")
+        }
+        val parent = resolvConf.parentFile ?: return
+        if (!parent.exists() && !parent.mkdirs()) return
+        val temp = File(rootfs.parentFile, ".resolv-conf-${System.nanoTime()}.tmp")
+        runCatching {
+            temp.writeText(content)
+            temp.setReadable(true, false)
+            temp.setWritable(true, true)
+            check(temp.renameTo(resolvConf)) { "به‌روزرسانی DNS محیط Alpine ناموفق بود." }
+        }.onFailure {
+            temp.delete()
+        }
+    }
 
     private fun loadManifest(): Properties = Properties().apply {
         app.assets.open(manifestAsset).use { load(it) }
@@ -296,6 +344,7 @@ class AlpineRuntimeHost(context: Context) {
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
     companion object {
+        private const val RESOLV_MARKER = "# Managed by Tesltec"
         private const val MAX_OUTPUT = 256 * 1024
         private const val MAX_ENTRIES = 250_000
         private const val MAX_EXPANDED_BYTES = 2L * 1024 * 1024 * 1024
