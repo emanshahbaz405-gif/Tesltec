@@ -25,6 +25,7 @@ class McpHttpClient(
 ) {
     private var sessionId: String? = null
     private var requestId = 0
+    private var protocolVersion = "2025-03-26"
 
     init {
         require(serverId.matches(Regex("[A-Za-z0-9_.-]{1,64}")))
@@ -35,10 +36,16 @@ class McpHttpClient(
     }
 
     @Synchronized
-    fun initialize(): JSONObject = call("initialize", JSONObject()
-        .put("protocolVersion", "2025-03-26")
-        .put("capabilities", JSONObject())
-        .put("clientInfo", JSONObject().put("name", "Tesltec Android").put("version", "0.1.0")))
+    fun initialize(): JSONObject {
+        val response = call("initialize", JSONObject()
+            .put("protocolVersion", "2025-03-26")
+            .put("capabilities", JSONObject())
+            .put("clientInfo", JSONObject().put("name", "Tesltec Android").put("version", "0.1.0")))
+        protocolVersion = response.optJSONObject("result")?.optString("protocolVersion")
+            ?.takeIf(String::isNotBlank) ?: "2025-03-26"
+        sendInitializedNotification()
+        return response
+    }
 
     @Synchronized
     fun listTools(): JSONArray = call("tools/list", JSONObject()).optJSONObject("result")
@@ -52,6 +59,23 @@ class McpHttpClient(
             "اجرای ابزار MCP بدون تأیید کاربر مجاز نیست."
         }
         return call("tools/call", JSONObject().put("name", toolName).put("arguments", arguments))
+    }
+
+    private fun sendInitializedNotification() {
+        val payload = JSONObject()
+            .put("jsonrpc", "2.0")
+            .put("method", "notifications/initialized")
+        val builder = Request.Builder().url(endpoint)
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody(JSON_MEDIA))
+        sessionId?.let { builder.header("Mcp-Session-Id", it) }
+        builder.header("MCP-Protocol-Version", protocolVersion)
+        val token = credentials.getApiKey("mcp.$serverId")
+        if (!token.isNullOrBlank()) builder.header("Authorization", "Bearer $token")
+        client.newCall(builder.build()).execute().use { response ->
+            require(response.isSuccessful) { "اعلان شروع نشست MCP ناموفق بود." }
+        }
     }
 
     private fun call(method: String, params: JSONObject): JSONObject {
@@ -68,6 +92,7 @@ class McpHttpClient(
             .post(payload.toString().toRequestBody(JSON_MEDIA))
         if (!token.isNullOrBlank()) builder.header("Authorization", "Bearer $token")
         sessionId?.let { builder.header("Mcp-Session-Id", it) }
+        if (method != "initialize") builder.header("MCP-Protocol-Version", protocolVersion)
         client.newCall(builder.build()).execute().use { response ->
             sessionId = response.header("Mcp-Session-Id") ?: sessionId
             require(response.header("Content-Type").orEmpty().contains("application/json", true)) {
