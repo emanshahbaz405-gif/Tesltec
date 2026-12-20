@@ -22,7 +22,8 @@ This is a candidate target-SDK-compatible strategy, not yet device-proven. The p
 - RootFS extraction into a staging directory using Apache Commons Compress.
 - Path traversal rejection, bounded entry count/expanded size, symlink target checks, hard-link checks and delayed directory mode application.
 - Required Alpine marker validation before promotion.
-- Previous-install backup and directory rename promotion; a failed promotion attempts rollback.
+- Previous-install backup and directory rename promotion; a failed promotion attempts rollback, and startup recovery restores a known-good backup after process death during promotion.
+- Android/VPN DNS discovery and atomic guest resolver updates, preserving later user-edited resolver files.
 - PRoot launch through `linker64`, with explicit guest binds for `/dev`, `/proc`, `/sys` and an isolated per-project `/workspace`.
 - Minimal environment configuration and bounded process output.
 - Alpine `apk` bootstrap and verification for Node.js >= 22.19.0 plus npm.
@@ -50,7 +51,7 @@ The existing `SecurePiRuntime` still expects a standalone Node binary in `filesD
 
 ## CI state
 
-The latest workflow run at the time of this update is run #32 for commit `4a6e39915e2b4f231415c56d42aa0d59ae6a34f5`; it was pending when checked. Earlier runs for intermediate commits were cancelled by subsequent pushes. No successful APK artifact or physical-device run has yet been confirmed.
+CI is triggered on each main-branch change. Check the [Android build workflow](https://github.com/emanshahbaz405-gif/Tesltec/actions/workflows/android-build.yml) for the latest run. Intermediate runs may be cancelled when a newer commit is pushed. No successful APK artifact or physical-device run has yet been confirmed.
 
 ## Exit criteria for step 1
 
