@@ -1,44 +1,57 @@
 # Android Runtime Port — Tesltec
 
-## Scope
-Only delivery step 1 is covered here: booting the pinned Aether Alpine ARM64 runtime and Pi bridge inside Tesltec on Android. Later delivery steps remain blocked until on-device runtime tests pass.
+## Scope and pinned source
 
-Upstream Aether is pinned to commit 734b4e8b3ce5e8bd40cfa8e548046270ea5832d9 under GPL-3.0. CI currently verifies the Alpine payload and rebuilds the upstream Pi bridge.
+This document tracks delivery step 1 only: booting the pinned Aether Alpine ARM64 runtime and Pi Bridge inside Tesltec on Android 13 and later. Later delivery steps remain blocked until the runtime is verified on a physical device.
 
-## Verified upstream runtime design
-- Android /system/bin/linker64 launches the ARM64 PRoot executable.
-- PRoot, its loader and libtalloc.so.2 are host-side runtime files.
-- Alpine ARM64 rootfs is extracted into app-private storage.
-- PRoot binds /dev, /proc, /sys and a project workspace.
-- Node.js and npm are installed inside Alpine with apk; Pi Bridge runs inside that guest.
-- Kotlin communicates with bridge.mjs over JSONL stdin/stdout.
+Upstream Aether is pinned to commit `734b4e8b3ce5e8bd40cfa8e548046270ea5832d9` under GPL-3.0. CI verifies the Alpine payload against upstream Git blob hashes and rebuilds the upstream Pi Bridge.
 
-Tesltec SecurePiRuntime is not this host yet. It expects filesDir/tesltec/runtime/bin/node and pi-bridge/dist/bridge.mjs. CI currently provisions bridge assets, not a standalone Node executable. The current runtime therefore cannot start Pi.
+## Android 13+ PRoot host strategy
 
-## Android execution compatibility blocker
-Aether's Gradle configuration explicitly targets API 28 and comments that Android blocks execve of executables placed in writable app-private storage for apps targeting API 29 or later. Tesltec currently targets API 35.
+Aether targets API 28 because it executes a PRoot binary copied into writable app storage. Tesltec retains `targetSdk = 35`; it must not copy an executable into writable `filesDir` or silently downgrade its target SDK.
 
-Consequently, copying PRoot into filesDir and setting its executable bit is not a valid port strategy for Tesltec as currently configured. Do not silently lower targetSdk to 28: that creates a compatibility and distribution-policy regression.
+The current implementation packages the ARM64 PRoot ELF as `jniLibs/arm64-v8a/libproot.so` and enables legacy JNI library extraction. Android should extract it into `ApplicationInfo.nativeLibraryDir`. `AlpineRuntimeHost` launches that binary through `/system/bin/linker64`. The loader, `libtalloc.so.2`, RootFS and mutable workspaces remain in app-private storage. CI checks the PRoot ELF machine type is AArch64 and generates a SHA-256 manifest for the native payload and Alpine assets.
 
-### Required implementation direction
-Preserve Tesltec's target SDK unless a tested alternative proves otherwise. Investigate packaging PRoot as an Android native-library payload under jniLibs/arm64-v8a, with the required extraction/linker configuration, so it resides in the app's native library directory. Keep mutable rootfs, workspace, loader data and user files in private app storage. Verify this execution path on supported Android versions before adopting it. If it is not viable, evaluate a maintained Android-compatible runtime host rather than shipping an undocumented target-SDK downgrade.
+This is a candidate target-SDK-compatible strategy, not yet device-proven. The physical-device test must establish that Android 13+ permits this exact linker/nativeLibraryDir launch path for the packaged PRoot ELF. If it fails, do not lower target SDK; evaluate a different maintained Android runtime host.
 
-## Required port components
-1. Runtime payload packaging: retain upstream commit and Git blob SHA checks; package PRoot through a target-SDK-compatible location; validate ABI and payloads.
-2. Atomic installer: stage extraction; reject absolute paths, traversal and unsafe archive entries; preserve required modes and symlinks; verify before promotion; recover from interruption; never delete the last known-good runtime before replacement is ready.
-3. Alpine host: launch PRoot through Android's supported linker path; bind only required mounts and project workspace; use an allowlisted environment; enforce project isolation and canonical-path checks; install and verify Node.js >= 22.19.0 and npm.
-4. Pi Bridge transport: install the CI-built bridge into the guest; start Node and bridge.mjs through Alpine; use bounded JSONL framing, separate stdout/stderr readers, secret redaction, timeouts and reliable cancellation. Runtime startup must not enable phone automation.
+## Alpine installation and process host
 
-## On-device acceptance
-- Test on a physical ARM64 Android device, not only in Gradle CI.
-- Bootstrap Alpine from bundled assets.
-- Run uname -m, read /etc/alpine-release, and verify Node.js >= 22.19.0.
-- Start Pi Bridge and complete its ping/handshake with the pinned versions.
-- Send one harmless test request, receive a valid JSONL response, cancel a request and confirm the child process exits.
-- Repeat after app restart and after an interrupted-install simulation.
+`app/src/main/java/ai/tesltec/app/runtime/AlpineRuntimeHost.kt` currently implements:
 
-## CI state observed
-Workflow run #19 (commit 72c9b9c56a666117fcd446eb50b4ece0f214aa14) passed Android SDK setup and pinned Alpine/Pi Bridge provisioning, but the Gradle unit-test/assemble step failed. GitHub's job summary was available, but its temporary log download returned a missing-blob response, so the cause is not established. No APK artifact was uploaded. Do not report this run as a successful build.
+- ARM64 ABI check and SHA-256 verification of PRoot, loader, libtalloc and compressed RootFS.
+- RootFS extraction into a staging directory using Apache Commons Compress.
+- Path traversal rejection, bounded entry count/expanded size, symlink target checks, hard-link checks and delayed directory mode application.
+- Required Alpine marker validation before promotion.
+- Previous-install backup and directory rename promotion; a failed promotion attempts rollback.
+- PRoot launch through `linker64`, with explicit guest binds for `/dev`, `/proc`, `/sys` and an isolated per-project `/workspace`.
+- Minimal environment configuration and bounded process output.
+- Alpine `apk` bootstrap and verification for Node.js >= 22.19.0 plus npm.
 
-## Exit criteria
-Step 1 is complete only when CI tests pass, a debug APK artifact is uploaded, the APK installs on a physical ARM64 Android device, Alpine executes commands, Node version validation passes, and Pi Bridge ping/handshake, a simple request and cancellation all pass on-device. Until then, do not start step 2.
+No phone automation is started by the runtime host.
+
+## Current implementation boundary
+
+The host and installer code is committed, and physical-device instrumentation tests are present at:
+
+`app/src/androidTest/java/ai/tesltec/app/runtime/AlpineRuntimeHostInstrumentedTest.kt`
+
+The tests cover Alpine boot (`uname -m`, release, guest uid) and Node version bootstrap. CI compiles these instrumentation tests but does not execute them: the required PRoot payload is ARM64 and the acceptance target is a physical ARM64 Android 13+ device.
+
+The existing `SecurePiRuntime` still expects a standalone Node binary in `filesDir` and is not the Alpine host. Do not treat it as the Pi transport implementation. Pi Bridge still needs a dedicated transport using the Alpine host, bridge asset installation into the guest, JSONL framing, ping/handshake, request/response and cancellation tests.
+
+## Physical-device acceptance procedure
+
+1. Build and install the debug APK on a physical ARM64 device running Android 13 or later.
+2. Run `AlpineRuntimeHostInstrumentedTest.alpineRootfsBootsAndExecutesOnDevice`.
+3. Run `AlpineRuntimeHostInstrumentedTest.nodeRuntimeMeetsPiMinimumVersion` with working network access to the configured Alpine package repositories.
+4. Force-stop and relaunch the app; verify the installed RootFS is reused and can still execute.
+5. Simulate an interrupted installation in a disposable test install and verify the previous known-good runtime remains recoverable.
+6. Only after these pass, implement Pi Bridge transport and test ping/handshake, one harmless request, response parsing and cancellation.
+
+## CI state
+
+The latest workflow run at the time of this update is run #32 for commit `4a6e39915e2b4f231415c56d42aa0d59ae6a34f5`; it was pending when checked. Earlier runs for intermediate commits were cancelled by subsequent pushes. No successful APK artifact or physical-device run has yet been confirmed.
+
+## Exit criteria for step 1
+
+Step 1 is complete only when CI tests pass, a debug APK artifact is uploaded, the APK installs on a physical ARM64 Android 13+ device, the PRoot host starts from `nativeLibraryDir`, Alpine executes commands, Node.js >= 22.19.0 is verified, and Pi Bridge ping/handshake, a simple request and cancellation all pass on-device. Until then, do not start step 2.
