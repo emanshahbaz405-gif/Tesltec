@@ -8,6 +8,7 @@ import java.io.BufferedWriter
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStreamWriter
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -66,6 +67,7 @@ class SecurePiRuntime(
 
             val privateRoot = appContext.filesDir.canonicalFile
             val node = requirePrivateFile(nodeExecutable, privateRoot, executable = true)
+            validateNodeVersion(node)
             val bridge = requirePrivateFile(bridgeEntrypoint, privateRoot, executable = false)
             val workspace = File(workspacesRoot, projectId)
             if (!workspace.exists()) check(workspace.mkdirs()) { "ساخت فضای کاری پروژه ناموفق بود." }
@@ -153,6 +155,25 @@ class SecurePiRuntime(
         monitorJob = null
         scope = null
         state = State.STOPPED
+    }
+
+
+    private fun validateNodeVersion(node: File) {
+        val probe = ProcessBuilder(node.absolutePath, "--version")
+            .redirectErrorStream(true)
+            .start()
+        if (!probe.waitFor(5, TimeUnit.SECONDS)) {
+            probe.destroyForcibly()
+            error("بررسی نسخه Node بیش از زمان مجاز طول کشید.")
+        }
+        val output = probe.inputStream.use { it.readNBytes(128).toString(Charsets.UTF_8).trim() }
+        check(probe.exitValue() == 0) { "اجرای Node برای بررسی نسخه ناموفق بود." }
+        val match = Regex("^v(\\d+)\\.(\\d+)\\.(\\d+)$").matchEntire(output)
+            ?: error("نسخه Node قابل تشخیص نیست.")
+        val version = match.groupValues.drop(1).map(String::toInt)
+        val supported = version[0] > 22 ||
+            (version[0] == 22 && (version[1] > 19 || (version[1] == 19 && version[2] >= 0)))
+        check(supported) { "نسخه Node باید حداقل 22.19.0 باشد." }
     }
 
     private fun requirePrivateFile(file: File, privateRoot: File, executable: Boolean): File {
