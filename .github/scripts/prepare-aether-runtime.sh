@@ -36,6 +36,10 @@ download_verified "app/src/main/assets/runtimes/alpine/arm64-v8a/rootfs.tar.gz" 
 # Package PRoot as an extracted native-library payload; launch it via linker64.
 mkdir -p "${JNI_DEST}"
 cp "${ALPINE_DEST}/proot.bin" "${JNI_DEST}/libproot.so"
+readelf -h "${JNI_DEST}/libproot.so" | grep -Eq 'Machine:.*AArch64' || {
+  echo "Pinned PRoot payload is not an AArch64 ELF binary." >&2
+  exit 1
+}
 {
   printf 'proot.sha256=%s\n' "$(sha256sum "${JNI_DEST}/libproot.so" | awk '{print $1}')"
   printf 'loader.sha256=%s\n' "$(sha256sum "${ALPINE_DEST}/loader.bin" | awk '{print $1}')"
