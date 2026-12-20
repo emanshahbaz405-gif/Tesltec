@@ -4,6 +4,7 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.URI
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -50,6 +51,7 @@ class HttpModelProvider(
             }
         }
 
+    @OptIn(InternalCoroutinesApi::class)
     override suspend fun stream(
         messages: List<ModelMessage>,
         onChunk: suspend (String) -> Unit,
@@ -57,7 +59,7 @@ class HttpModelProvider(
         val request = buildRequest(messages, streaming = true)
         val call = client.newCall(request)
         val job = currentCoroutineContext()[kotlinx.coroutines.Job]
-        val cancellation = job?.invokeOnCompletion { cause ->
+        val cancellation = job?.invokeOnCompletion(onCancelling = true, invokeImmediately = true) { cause ->
             if (cause is kotlinx.coroutines.CancellationException) call.cancel()
         }
         val collected = StringBuilder()

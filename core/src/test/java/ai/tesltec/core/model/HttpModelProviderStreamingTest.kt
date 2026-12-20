@@ -4,10 +4,12 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.After
@@ -70,16 +72,29 @@ class HttpModelProviderStreamingTest {
         assertTrue(server.takeRequest().path!!.contains("alt=sse"))
     }
 
-    @Test fun cancellingRequestCancelsUnderlyingHttpCall() = runBlocking {
+    @Test fun cancellingRequestCancelsUnderlyingHttpCallPromptly() = runBlocking {
         server.enqueue(MockResponse().setHeadersDelay(5, TimeUnit.SECONDS)
             .setHeader("Content-Type", "text/event-stream")
             .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"late\"}}]}\\n\\n"))
         val request = launch {
             provider(ProviderKind.OPENAI).stream(listOf(ModelMessage("user", "Hi"))) { }
         }
-        delay(150)
-        request.cancelAndJoin()
+        // Wait until OkHttp has sent the request and is blocked waiting for response headers.
+        assertTrue(server.takeRequest(2, TimeUnit.SECONDS) != null)
+        request.cancel()
+        withTimeout(2_000) { request.join() }
         assertTrue(request.isCancelled)
+    }
+
+    @Test fun disconnectedResponseBodyFailsInsteadOfReturningPartialAnswer() = runBlocking {
+        server.enqueue(MockResponse()
+            .setHeader("Content-Type", "text/event-stream")
+            .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"part\"}}]}\\n\\n")
+            .setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY))
+        val failure = runCatching {
+            provider(ProviderKind.OPENAI).stream(listOf(ModelMessage("user", "Hi"))) { }
+        }.exceptionOrNull()
+        assertTrue("A truncated response must fail", failure != null)
     }
 
     @Test fun providerErrorEventFailsWithoutReturningPartialAnswer() = runBlocking {

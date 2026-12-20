@@ -97,7 +97,7 @@ private fun TesltecApp(activity: ComponentActivity) {
 
     val provider = remember { mutableStateOf(runCatching { ProviderKind.valueOf(preferences.getString("provider", "OPENAI")!!) }.getOrDefault(ProviderKind.OPENAI)) }
     val model = remember { mutableStateOf(preferences.getString("model", "gpt-4.1-mini") ?: "gpt-4.1-mini") }
-    val endpoint = remember { mutableStateOf(preferences.getString("endpoint", "") ?: "") }
+    val endpoint = remember { mutableStateOf(preferences.getString("endpoint_${provider.value.name}", if (provider.value == ProviderKind.OPENAI_COMPATIBLE) preferences.getString("endpoint", "") else "") ?: "") }
     val apiKeyInput = remember { mutableStateOf("") }
     val assistantId = remember { mutableStateOf("general") }
     val draft = remember { mutableStateOf("") }
@@ -200,6 +200,8 @@ private fun TesltecApp(activity: ComponentActivity) {
                                                 ProviderKind.OPENAI_COMPATIBLE -> "model-id"
                                                 else -> model.value
                                             }
+                                            endpoint.value = preferences.getString("endpoint_${kind.name}", if (kind == ProviderKind.OPENAI_COMPATIBLE) preferences.getString("endpoint", "") else "") ?: ""
+                                            model.value = preferences.getString("model_${kind.name}", model.value) ?: model.value
                                             preferences.edit().putString("provider", kind.name).putString("model", model.value).apply()
                                         },
                                         label = { Text(kind.name.lowercase().replaceFirstChar { it.uppercase() }) }
@@ -213,17 +215,15 @@ private fun TesltecApp(activity: ComponentActivity) {
                                 label = { Text("شناسه مدل") },
                                 singleLine = true
                             )
-                            if (provider.value == ProviderKind.OPENAI_COMPATIBLE) {
-                                OutlinedTextField(
-                                    value = endpoint.value,
-                                    onValueChange = { endpoint.value = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("نشانی API سازگار (HTTPS)") },
-                                    placeholder = { Text("https://example.com/v1/chat/completions") },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
-                                )
-                            }
+                            OutlinedTextField(
+                                value = endpoint.value,
+                                onValueChange = { endpoint.value = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Endpoint اختصاصی HTTPS (اختیاری)") },
+                                placeholder = { Text("برای استفاده از نشانی پیش‌فرض خالی بگذار") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                            )
                             OutlinedTextField(
                                 value = apiKeyInput.value,
                                 onValueChange = { apiKeyInput.value = it },
@@ -244,7 +244,14 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     } else {
                                         status.value = if (vault.hasKey(provider.value.name.lowercase())) "برای این ارائه‌دهنده کلید ذخیره شده است." else "ابتدا کلید API را وارد کن."
                                     }
-                                    preferences.edit().putString("model", model.value).putString("endpoint", endpoint.value.trim()).apply()
+                                    preferences.edit()
+                                        .putString("model", model.value)
+                                        .putString("model_${provider.value.name}", model.value)
+                                        .putString("endpoint_${provider.value.name}", endpoint.value.trim())
+                                        .apply()
+                                    if (provider.value == ProviderKind.OPENAI_COMPATIBLE) {
+                                        preferences.edit().putString("endpoint", endpoint.value.trim()).apply()
+                                    }
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("ذخیره تنظیمات") }
@@ -342,7 +349,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                             id = provider.value.name.lowercase(),
                                             kind = provider.value,
                                             model = model.value.trim(),
-                                            endpoint = endpoint.value.trim().takeIf { provider.value == ProviderKind.OPENAI_COMPATIBLE && it.isNotBlank() }
+                                            endpoint = endpoint.value.trim().takeIf { it.isNotBlank() }
                                         ),
                                         vault
                                     )
