@@ -1,14 +1,15 @@
 package ai.tesltec.core.model
 
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
-import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,15 +22,14 @@ class HttpModelProviderStreamingTest {
 
     @Before fun setUp() {
         server = MockWebServer()
+        val certificate = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
+        val serverTls = HandshakeCertificates.Builder().heldCertificate(certificate).build()
+        server.useHttps(serverTls.sslSocketFactory(), false)
         server.start()
-        val trustAll = object : X509TrustManager {
-            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = Unit
-            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) = Unit
-        }
-        val ssl = SSLContext.getInstance("TLS").apply { init(null, arrayOf<TrustManager>(trustAll), SecureRandom()) }
-        client = OkHttpClient.Builder().sslSocketFactory(ssl.socketFactory, trustAll)
-            .hostnameVerifier { _, _ -> true }.build()
+        val clientTls = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
+        client = OkHttpClient.Builder()
+            .sslSocketFactory(clientTls.sslSocketFactory(), clientTls.trustManager)
+            .build()
     }
 
     @After fun tearDown() { server.shutdown() }
@@ -68,6 +68,18 @@ class HttpModelProviderStreamingTest {
         val result = provider(ProviderKind.GEMINI).stream(listOf(ModelMessage("user", "Hi"))) { }
         assertEquals("Gemini", result.content)
         assertTrue(server.takeRequest().path!!.contains("alt=sse"))
+    }
+
+    @Test fun cancellingRequestCancelsUnderlyingHttpCall() = runBlocking {
+        server.enqueue(MockResponse().setHeadersDelay(5, TimeUnit.SECONDS)
+            .setHeader("Content-Type", "text/event-stream")
+            .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"late\"}}]}\\n\\n"))
+        val request = launch {
+            provider(ProviderKind.OPENAI).stream(listOf(ModelMessage("user", "Hi"))) { }
+        }
+        delay(150)
+        request.cancelAndJoin()
+        assertTrue(request.isCancelled)
     }
 
     private fun provider(kind: ProviderKind) = HttpModelProvider(
