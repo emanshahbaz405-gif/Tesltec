@@ -17,6 +17,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -58,7 +59,7 @@ class SecurePiRuntime(
         private set
 
     suspend fun start(projectId: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             require(projectId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { "شناسه پروژه معتبر نیست." }
             check(state == State.STOPPED || state == State.FAILED) { "موتور Pi از قبل فعال است." }
             state = State.STARTING
@@ -104,10 +105,12 @@ class SecurePiRuntime(
                 callbacks.onRuntimeStopped(exit)
             }
             state = State.RUNNING
-        }.onFailure {
+            Result.success(Unit)
+        } catch (failure: Throwable) {
             state = State.FAILED
-            callbacks.onRuntimeError(it.message ?: "راه‌اندازی موتور Pi ناموفق بود.")
+            callbacks.onRuntimeError(failure.message ?: "راه‌اندازی موتور Pi ناموفق بود.")
             stop()
+            Result.failure(failure)
         }
     }
 
@@ -181,8 +184,8 @@ class SecurePiRuntime(
                     }
                 }
             }
-        } catch (_: CancellationException) {
-            throw
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             if (alive.get()) callbacks.onRuntimeError("خواندن خروجی موتور Pi با خطا مواجه شد.")
         }
