@@ -2,7 +2,7 @@
 
 ## Ordered delivery plan
 
-1. **Secure Android Pi runtime** — process boundary implemented with fixed app-private executable and bridge paths, Node >=22.19.0 validation, project workspace isolation, bounded JSONL streams, redacted stderr and lifecycle handling. The Aether-compatible Android runtime host (Alpine/proot integration), verified runtime payload, atomic installer and integration tests remain blockers. This stage is not operational yet.
+1. **Secure Android Pi runtime** — the secure process boundary is implemented. Tesltec now has a reproducible CI provisioning step for Aether's ARM64 Alpine assets, pinned to upstream commit `734b4e8b3ce5e8bd40cfa8e548046270ea5832d9` and verified against the exact Git blob hashes before packaging. This only prepares the payload; it does not yet execute Pi. Porting the Alpine host, atomic installer, Node >=22.19.0 setup, Pi bridge transport and end-to-end runtime test remain blockers.
 2. **Multi-provider AI engine** — OpenAI, Anthropic, Gemini and OpenAI-compatible non-streaming adapters implemented and connected to the Persian chat screen. Provider streaming, cancellation UI and custom endpoint configuration remain pending.
 3. **Secure API-key storage** — implemented with Android Keystore AES-256-GCM and app-private encrypted preferences. Provider keys are not bundled in source.
 4. **Persistent project memory** — encrypted SQLite memory store implemented with exact project scoping and authenticated encryption. Automatic memory extraction, retrieval policy and memory controls remain pending.
@@ -14,7 +14,7 @@
 
 ## Current release blockers
 
-- Android-compatible Aether Pi runtime host and verified runtime payload/installer.
+- Android-compatible Aether Pi runtime host, atomic installer, Node/Pi bridge integration and end-to-end runtime test.
 - Provider streaming and cancellation.
 - GitHub/MCP/document setup screens and visible action approval UI.
 - Task management UI and automatic memory extraction/controls.
