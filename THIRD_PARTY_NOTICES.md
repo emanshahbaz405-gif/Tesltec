@@ -5,17 +5,16 @@
 Tesltec selectively adapts source code from [Aether](https://github.com/Zhou-Shilin/Aether).
 - Upstream repository: https://github.com/Zhou-Shilin/Aether
 - Upstream license: GNU General Public License v3.0 (GPL-3.0).
-- Upstream revision used for the initial protocol extraction: main, inspected 2026-12-21.
-- Adapted source: core/src/main/java/ai/tesltec/core/agent/pi/PiBridgeProtocol.kt.
-- Adaptation: package namespace changed; protocol implementation retained.
+- Pinned upstream revision for the Pi bridge and ARM64 Alpine runtime assets: `734b4e8b3ce5e8bd40cfa8e548046270ea5832d9`.
+- Adapted source: `core/src/main/java/ai/tesltec/core/agent/pi/PiBridgeProtocol.kt` (package namespace changed; protocol implementation retained).
+- CI retrieves the upstream `pi-bridge` source and Alpine ARM64 runtime payload from that immutable revision, verifies each downloaded file against its Git blob SHA, and rebuilds the bridge bundle with Node 22.19.0.
+- The resulting runtime and bridge assets are packaged into the Tesltec APK by the Android build workflow.
 - The complete upstream license is included in LICENSE.
 - Distribution of covered binaries must comply with GPL-3.0, including source availability and preservation of notices.
 
 ## Scope of current extraction
 
-Only the standalone JSONL bridge protocol implementation has been copied at this stage. The Pi agent runner, Node bridge, Alpine runtime, extensions, browser automation, Shizuku and Accessibility integrations have not been copied or enabled.
-
-Aether's THIRD_PARTY_NOTICES.md also documents iSH/Alpine components used by Aether. Those components are not included in this extraction and are not represented as Tesltec dependencies.
+The Aether Pi bridge source and ARM64 Alpine runtime payload are now pinned and provisioned reproducibly in CI. This does not yet mean the runtime can be started by the Tesltec app: the Android Alpine host, secure installer, Pi process transport and on-device integration remain to be ported and tested. The Pi agent runner, Aether extensions, browser automation, Shizuku and Accessibility integrations are not enabled by this change.
 
 ## Gradle Wrapper
 
