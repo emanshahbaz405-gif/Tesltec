@@ -24,5 +24,9 @@ This repository is the independent Tesltec Android project. The current scaffold
 
 Open this directory in Android Studio and allow Gradle sync. Build has not been run as part of this initial scaffold.
 
+## Licensing and upstream attribution
+
+This repository includes an adapted component from Aether under GPL-3.0. See LICENSE, THIRD_PARTY_NOTICES.md and docs/AETHER_EXTRACTION_REGISTER.md. The current Pi extraction is limited to the standalone JSONL protocol; the Aether runtime and Node bridge are not yet included.
+
 ## Important
 The first screen is a UI shell. The chat button is intentionally not wired to a model yet. Provider integration, Room persistence, secure credential storage, MCP and Aether runtime extraction are subsequent steps.
