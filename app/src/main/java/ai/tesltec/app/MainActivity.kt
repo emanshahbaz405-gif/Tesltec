@@ -99,6 +99,7 @@ private fun TesltecApp(activity: ComponentActivity) {
     val assistantId = remember { mutableStateOf("general") }
     val draft = remember { mutableStateOf("") }
     val busy = remember { mutableStateOf(false) }
+    val activeRequest = remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val status = remember { mutableStateOf("برای شروع، ارائه‌دهنده و کلید API خود را تنظیم کن.") }
     val currentConversation = remember { mutableStateOf<String?>(null) }
     val history = remember { mutableStateListOf<ConversationSummary>() }
@@ -312,7 +313,8 @@ private fun TesltecApp(activity: ComponentActivity) {
                             }
                             busy.value = true
                             draft.value = ""
-                            scope.launch {
+                            val requestJob = scope.launch {
+                                var assistantMessageId: String? = null
                                 try {
                                     val activeConversationId = currentConversation.value
                                         ?: conversations.createConversation(text.take(70), assistantId.value, ACTIVE_PROJECT)
@@ -323,7 +325,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     val prior = conversations.getMessages(activeConversationId)
                                     val promptMessages = listOf(ModelMessage("system", profile.systemPrompt)) +
                                         prior.map { ModelMessage(it.role, it.content) }
-                                    val client = HttpModelProvider(
+                                    val modelClient = HttpModelProvider(
                                         ProviderConfig(
                                             id = provider.value.name.lowercase(),
                                             kind = provider.value,
@@ -332,21 +334,40 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         ),
                                         vault
                                     )
-                                    val answer = client.complete(promptMessages)
+                                    assistantMessageId = "stream-${System.nanoTime()}"
+                                    messages.add(StoredChatMessage(assistantMessageId!!, activeConversationId, "assistant", "", System.currentTimeMillis()))
+                                    val answer = modelClient.stream(promptMessages) { chunk ->
+                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                            val index = messages.indexOfFirst { it.id == assistantMessageId }
+                                            if (index >= 0) messages[index] = messages[index].copy(content = messages[index].content + chunk)
+                                        }
+                                    }
                                     conversations.addMessage(activeConversationId, "assistant", answer.content)
-                                    messages.add(StoredChatMessage("local-${System.nanoTime()}", activeConversationId, "assistant", answer.content, System.currentTimeMillis()))
                                     status.value = "پاسخ دریافت شد."
                                     refreshHistory()
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    status.value = "درخواست توسط کاربر لغو شد."
+                                    assistantMessageId?.let { id ->
+                                        val index = messages.indexOfFirst { it.id == id }
+                                        if (index >= 0 && messages[index].content.isBlank()) messages.removeAt(index)
+                                    }
+                                    throw cancelled
                                 } catch (error: Exception) {
                                     status.value = error.message ?: "ارتباط با ارائه‌دهنده ناموفق بود."
                                 } finally {
                                     busy.value = false
+                                    activeRequest.value = null
                                 }
                             }
+                            activeRequest.value = requestJob
                         },
                         modifier = Modifier.weight(1f),
                         enabled = !busy.value && draft.value.isNotBlank()
                     ) { Text(if (busy.value) "در حال پاسخ…" else "ارسال پیام") }
+                    Button(
+                        onClick = { activeRequest.value?.cancel() },
+                        enabled = busy.value
+                    ) { Text("لغو درخواست") }
                     Button(
                         onClick = {
                             currentConversation.value = null
