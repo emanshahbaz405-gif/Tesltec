@@ -84,8 +84,8 @@ class HttpModelProviderStreamingTest {
 
     @Test fun providerErrorEventFailsWithoutReturningPartialAnswer() = runBlocking {
         server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream")
-            .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\\n\\n" +
-                "event: error\\ndata: {\"error\":{\"message\":\"private detail\"}}\\n\\n"))
+            .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n" +
+                "event: error\ndata: {\"error\":{\"message\":\"private detail\"}}\n\n"))
         var emitted = ""
         val failure = runCatching {
             provider(ProviderKind.OPENAI).stream(listOf(ModelMessage("user", "Hi"))) { emitted += it }
