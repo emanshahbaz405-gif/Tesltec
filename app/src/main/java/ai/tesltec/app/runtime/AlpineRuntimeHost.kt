@@ -326,7 +326,7 @@ class AlpineRuntimeHost(context: Context) {
                         target.outputStream().use { output -> tar.copyTo(output) }
                         applyMode(target, entry.mode, directory = false)
                     }
-                    else -> error("نوع فایل پشتیبانی‌نشده در RootFS: ${entry.name}")
+                    else -> Unit // Device nodes and other special entries are supplied by Android/PRoot, not extracted.
                 }
             }
         }
