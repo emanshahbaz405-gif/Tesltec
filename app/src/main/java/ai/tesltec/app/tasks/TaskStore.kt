@@ -79,8 +79,13 @@ class TaskStore(context: Context) :
     @Synchronized
     fun transition(id: String, projectId: String, next: TesltecTaskStatus): Boolean {
         validateProject(projectId)
-        val current = list(projectId).firstOrNull { it.id == id } ?: return false
-        val allowed = when (current.status) {
+        val current = readableDatabase.query(
+            "tasks", arrayOf("status"), "id = ? AND project_id = ?", arrayOf(id, projectId),
+            null, null, null, "1"
+        ).use { cursor ->
+            if (cursor.moveToFirst()) TesltecTaskStatus.valueOf(cursor.getString(0)) else null
+        } ?: return false
+        val allowed = when (current) {
             TesltecTaskStatus.TODO -> setOf(TesltecTaskStatus.IN_PROGRESS, TesltecTaskStatus.CANCELLED)
             TesltecTaskStatus.IN_PROGRESS -> setOf(TesltecTaskStatus.TODO, TesltecTaskStatus.DONE, TesltecTaskStatus.CANCELLED)
             TesltecTaskStatus.DONE, TesltecTaskStatus.CANCELLED -> setOf(TesltecTaskStatus.TODO)
