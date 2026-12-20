@@ -6,6 +6,7 @@ set -euo pipefail
 readonly AETHER_COMMIT="734b4e8b3ce5e8bd40cfa8e548046270ea5832d9"
 readonly AETHER_BASE="https://raw.githubusercontent.com/Zhou-Shilin/Aether/${AETHER_COMMIT}"
 readonly ALPINE_DEST="app/src/main/assets/runtimes/alpine/arm64-v8a"
+readonly JNI_DEST="app/src/main/jniLibs/arm64-v8a"
 readonly BRIDGE_DEST="app/src/main/assets/pi-bridge"
 readonly BRIDGE_WORK=".aether-pi-bridge-source"
 
@@ -30,6 +31,17 @@ download_verified "app/src/main/assets/runtimes/alpine/arm64-v8a/libtalloc.so.2"
 download_verified "app/src/main/assets/runtimes/alpine/arm64-v8a/loader.bin" "f123455e5037a5d49e0d64c9b330949ff64e4d25" "${ALPINE_DEST}/loader.bin"
 download_verified "app/src/main/assets/runtimes/alpine/arm64-v8a/proot.bin" "b13604d30696418b56f75f7e1f85aa3a819e9a3f" "${ALPINE_DEST}/proot.bin"
 download_verified "app/src/main/assets/runtimes/alpine/arm64-v8a/rootfs.tar.gz" "02b4d0a79c64dbc336e8bb2b4a0eb590f8457e2b" "${ALPINE_DEST}/rootfs.tar.gz"
+
+# Android 10+ blocks executing files from writable app data for modern target SDKs.
+# Package PRoot as an extracted native-library payload; launch it via linker64.
+mkdir -p "${JNI_DEST}"
+cp "${ALPINE_DEST}/proot.bin" "${JNI_DEST}/libproot.so"
+{
+  printf 'proot.sha256=%s\\n' "$(sha256sum "${JNI_DEST}/libproot.so" | awk '{print $1}')"
+  printf 'loader.sha256=%s\\n' "$(sha256sum "${ALPINE_DEST}/loader.bin" | awk '{print $1}')"
+  printf 'libtalloc.sha256=%s\\n' "$(sha256sum "${ALPINE_DEST}/libtalloc.so.2" | awk '{print $1}')"
+  printf 'rootfs.sha256=%s\\n' "$(sha256sum "${ALPINE_DEST}/rootfs.tar.gz" | awk '{print $1}')"
+} > "${ALPINE_DEST}/runtime-manifest.properties"
 
 # Rebuild the exact Pi bridge used by Aether instead of trusting a prebuilt binary.
 rm -rf "${BRIDGE_WORK}" "${BRIDGE_DEST}"
