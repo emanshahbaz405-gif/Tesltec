@@ -14,8 +14,13 @@ Tesltec selectively adapts source code from [Aether](https://github.com/Zhou-Shi
 
 ## Scope of current extraction
 
-The Aether Pi bridge source and ARM64 Alpine runtime payload are now pinned and provisioned reproducibly in CI. This does not yet mean the runtime can be started by the Tesltec app: the Android Alpine host, secure installer, Pi process transport and on-device integration remain to be ported and tested. The Pi agent runner, Aether extensions, browser automation, Shizuku and Accessibility integrations are not enabled by this change.
+The Aether Pi bridge source and ARM64 Alpine runtime payload are pinned and provisioned reproducibly in CI. Tesltec now contains an initial Android Alpine host and staged RootFS installer that launch PRoot from Android's extracted native-library directory while retaining targetSdk 35. This implementation has not yet passed CI for the latest revision or a physical-device run. The Pi process transport, JSONL handshake/request/cancellation integration and on-device end-to-end acceptance remain pending. The Pi agent runner, Aether extensions, browser automation, Shizuku and Accessibility integrations are not enabled by this change.
 
 ## Gradle Wrapper
 
 The Gradle Wrapper scripts and wrapper JAR are distributed under the Apache License, Version 2.0, as provided by the Gradle project. The wrapper distribution is configured to download Gradle 8.13 from the official Gradle distribution service. See the Apache-2.0 license at https://www.apache.org/licenses/LICENSE-2.0.
+
+
+## Apache Commons Compress
+
+Tesltec uses Apache Commons Compress 1.27.1 for bounded TAR/GZIP RootFS extraction. It is distributed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0.
