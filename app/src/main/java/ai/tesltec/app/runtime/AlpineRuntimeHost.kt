@@ -59,14 +59,10 @@ class AlpineRuntimeHost(context: Context) {
 
             val expectedRootfs = manifest.getProperty("rootfs.sha256")
                 ?: error("هش RootFS در manifest وجود ندارد.")
+            verifyAsset(rootfsAsset, expectedRootfs)
             app.assets.open(rootfsAsset).use { raw ->
-                val digesting = java.security.DigestInputStream(BufferedInputStream(raw), MessageDigest.getInstance("SHA-256"))
-                GzipCompressorInputStream(digesting).use { gzip ->
+                GzipCompressorInputStream(BufferedInputStream(raw)).use { gzip ->
                     extractTarSafely(gzip, rootfs)
-                }
-                val actual = digesting.messageDigest.digest().toHex()
-                check(actual.equals(expectedRootfs, ignoreCase = true)) {
-                    "اعتبارسنجی RootFS ناموفق بود."
                 }
             }
 
@@ -161,6 +157,21 @@ class AlpineRuntimeHost(context: Context) {
         app.assets.open(manifestAsset).use(::load)
     }
 
+    private fun verifyAsset(asset: String, expected: String) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        app.assets.open(asset).use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        check(digest.digest().toHex().equals(expected, ignoreCase = true)) {
+            "اعتبارسنجی فایل Asset ناموفق بود: $asset"
+        }
+    }
+
     private fun copyAssetVerified(asset: String, destination: File, expected: String?) {
         require(!expected.isNullOrBlank()) { "هش فایل $asset در manifest وجود ندارد." }
         destination.parentFile?.mkdirs()
@@ -213,6 +224,7 @@ class AlpineRuntimeHost(context: Context) {
                     "مسیر ناامن در آرشیو RootFS شناسایی شد."
                 }
                 val relative = java.nio.file.Paths.get(name).normalize()
+                if (relative.toString().isEmpty() && entry.isDirectory) continue
                 check(!relative.isAbsolute && relative.none { it.toString() == ".." }) {
                     "مسیر ناامن در آرشیو RootFS شناسایی شد."
                 }
