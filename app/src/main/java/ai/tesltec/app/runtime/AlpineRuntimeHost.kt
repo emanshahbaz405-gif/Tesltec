@@ -40,6 +40,7 @@ class AlpineRuntimeHost(context: Context) {
     private val manifestAsset = "runtimes/alpine/arm64-v8a/runtime-manifest.properties"
 
     suspend fun installIfNeeded(): Unit = withContext(Dispatchers.IO) {
+        recoverInterruptedPromotion()
         if (isInstalled()) return@withContext
         require(android.os.Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }) {
             "این نسخه Runtime فقط روی دستگاه‌های ARM64 پشتیبانی می‌شود."
@@ -150,12 +151,26 @@ class AlpineRuntimeHost(context: Context) {
         CommandResult(process.exitValue(), synchronized(stdout) { stdout.toString() }, synchronized(stderr) { stderr.toString() })
     }
 
-    fun isInstalled(): Boolean =
-        File(runtime, ".installed").isFile &&
-            File(runtime, "rootfs/etc/alpine-release").isFile &&
-            File(runtime, "host/lib/libtalloc.so.2").isFile &&
-            File(runtime, "host/libexec/proot/loader").isFile &&
-            nativeProot.isFile
+    fun isInstalled(): Boolean = nativeProot.isFile && isRuntimeDirectoryValid(runtime)
+
+    private fun isRuntimeDirectoryValid(directory: File): Boolean =
+        File(directory, ".installed").isFile &&
+            File(directory, "rootfs/etc/alpine-release").isFile &&
+            File(directory, "host/lib/libtalloc.so.2").isFile &&
+            File(directory, "host/libexec/proot/loader").isFile
+
+    private fun recoverInterruptedPromotion() {
+        if (!runtime.exists() && backup.exists()) {
+            check(backup.renameTo(runtime)) { "بازیابی نسخه قبلی Alpine ناموفق بود." }
+        } else if (runtime.exists() && backup.exists()) {
+            if (!isRuntimeDirectoryValid(runtime) && isRuntimeDirectoryValid(backup)) {
+                check(runtime.deleteRecursively()) { "حذف نصب ناقص Alpine ناموفق بود." }
+                check(backup.renameTo(runtime)) { "بازیابی نسخه سالم Alpine ناموفق بود." }
+            } else {
+                check(backup.deleteRecursively()) { "پاک‌سازی نسخه پشتیبان Alpine ناموفق بود." }
+            }
+        }
+    }
 
     private fun refreshGuestResolver(rootfs: File, force: Boolean = false) {
         val resolvConf = File(rootfs, "etc/resolv.conf")
