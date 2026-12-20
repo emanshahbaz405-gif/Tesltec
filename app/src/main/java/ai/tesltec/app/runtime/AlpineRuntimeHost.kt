@@ -332,7 +332,8 @@ class AlpineRuntimeHost(context: Context) {
                             "مقصد پیوند سخت‌افزاری RootFS معتبر نیست."
                         }
                         target.parentFile?.mkdirs()
-                        java.nio.file.Files.createLink(targetPath, sourcePath)
+                        runCatching { java.nio.file.Files.createLink(targetPath, sourcePath) }
+                            .getOrElse { java.nio.file.Files.copy(sourcePath, targetPath) }
                     }
                     entry.isFile -> {
                         totalBytes += entry.size
