@@ -2,30 +2,34 @@
 
 ## Implemented foundation
 
-- One provider-neutral `ModelProvider` interface.
-- HTTP adapter for OpenAI Chat Completions, Anthropic Messages, Google Gemini generateContent and OpenAI-compatible endpoints.
-- Provider/model selection through immutable `ProviderConfig`.
-- Credentials are resolved at request time through `ApiKeySource`; no API key is embedded in source or provider configuration.
+- Provider-neutral `ModelProvider` contract.
+- HTTP adapters for OpenAI Chat Completions, Anthropic Messages, Google Gemini and OpenAI-compatible services.
+- Request-time credential resolution through `ApiKeySource`; secrets are not embedded in provider configuration.
 - HTTPS-only endpoint validation, bounded prompt/response sizes, finite timeouts and disabled automatic retries.
-- Error responses expose HTTP status only, not provider response bodies that might contain sensitive diagnostics.
-- The Persian Android chat screen uses the provider adapter and encrypted API-key vault.
-- The settings UI now offers OpenAI-compatible provider selection and a persisted HTTPS endpoint field, passed to the adapter only for that provider.
+- SSE streaming and provider-specific delta extraction.
+- Compose chat integration with provider status, user cancellation, prompt restoration and transient partial-answer marking.
 
-## Current work
+## Current state: in progress; aggregate CI failed
 
-The multi-provider step is in progress. The next implementation slices are:
-1. Add automated adapter tests for endpoint validation, request serialization and response extraction across all provider formats.
-2. Add streaming response support with bounded incremental parsing and cancellation that closes the active HTTP call.
-3. Connect streaming and cancellation to the Compose chat UI without losing persisted conversation consistency.
-4. Improve provider settings validation and clarify model/endpoint requirements.
+CI run 75 (commit `c1ce57fee2120d764d39d029c35eb48f2bc42361`) failed in `cancellingRequestCancelsUnderlyingHttpCallPromptly`. The failure was an OkHttp `IOException` escaping during cancellation. The upstream Pi Bridge test suite in the same run passed 57/57, but this does not change the Kotlin CI failure.
 
-## Provider caveats
+A follow-up change on main attempts to translate OkHttp's cancellation-induced IOException into structured coroutine cancellation. It is not accepted until the next aggregate CI run confirms the test passes.
 
-- OpenAI-compatible services must expose the Chat Completions request/response shape.
-- Custom endpoints must use HTTPS. Private/self-hosted endpoints may require a deliberate per-endpoint trust policy.
-- Provider model IDs are supplied by settings and are not assumed to be interchangeable.
-- Do not log API keys, authorization headers, full provider response bodies or prompts by default.
+## Required test matrix
 
-## Runtime dependency boundary
+- Separate request-shape and streaming checks for OpenAI, Anthropic, Gemini and OpenAI-compatible endpoints.
+- Cancellation closes the active OkHttp call promptly and is surfaced as coroutine cancellation, not an unhandled transport IOException.
+- Independent connect/read timeout behavior.
+- Mid-stream disconnect after at least one valid emitted delta.
+- Provider error events, JSON error payloads, malformed JSON and non-event-stream content type.
+- Invalid HTTPS endpoint, unsupported query, malformed host/port and invalid model identifier.
+- UI provider status after success, cancellation, timeout, network failure and provider switch.
+- Partial assistant text is not committed as a final conversation message; manual retry preserves the prompt without duplicating history.
 
-Provider UI/streaming work can proceed independently of the physical Alpine validation. Pi Bridge integration and phone-runtime dependent work remain blocked until the ARM64 Android 13+ Alpine/Node instrumentation suite passes on a physical device.
+## Design constraints
+
+- Do not add automatic retries: a partially delivered response could otherwise be duplicated.
+- Do not persist partial assistant text as a successful response.
+- Do not log prompts, credentials, authorization headers or full provider error bodies.
+- Keep provider streaming independent of the physical Alpine Runtime gate.
+- Keep APK packaging deferred until all requested implementation and CI stages are accepted.
