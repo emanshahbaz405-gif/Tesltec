@@ -131,5 +131,5 @@ class HttpModelProviderRequestContractTest {
 
     private fun messages() = listOf(ModelMessage("user", "hello"))
     private fun jsonResponse(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
-    private suspend fun runBlockingTest(block: suspend () -> Unit) = kotlinx.coroutines.runBlocking { block() }
+    private fun runBlockingTest(block: suspend () -> Unit) = kotlinx.coroutines.runBlocking { block() }
 }

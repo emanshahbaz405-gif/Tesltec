@@ -37,11 +37,11 @@ class HttpModelProviderValidationTest {
         assertEquals(1, server.requestCount)
     }
 
-    @Test fun rejectsHttpEndpointBeforeNetworkRequest() = rejectsEndpoint("http://localhost:${server.port}/v1/chat/completions")
-    @Test fun rejectsEndpointWithUserInfo() = rejectsEndpoint("https://user:pass@localhost:${server.port}/v1/chat/completions")
-    @Test fun rejectsEndpointWithFragment() = rejectsEndpoint("https://localhost:${server.port}/v1/chat/completions#fragment")
-    @Test fun rejectsUnexpectedEndpointQuery() = rejectsEndpoint("https://localhost:${server.port}/v1/chat/completions?debug=true")
-    @Test fun rejectsEndpointContainingWhitespace() = rejectsEndpoint("https://localhost:${server.port}/v1/chat completions")
+    @Test fun rejectsHttpEndpointBeforeNetworkRequest() = runBlockingTest { rejectsEndpoint("http://localhost:${server.port}/v1/chat/completions") }
+    @Test fun rejectsEndpointWithUserInfo() = runBlockingTest { rejectsEndpoint("https://user:pass@localhost:${server.port}/v1/chat/completions") }
+    @Test fun rejectsEndpointWithFragment() = runBlockingTest { rejectsEndpoint("https://localhost:${server.port}/v1/chat/completions#fragment") }
+    @Test fun rejectsUnexpectedEndpointQuery() = runBlockingTest { rejectsEndpoint("https://localhost:${server.port}/v1/chat/completions?debug=true") }
+    @Test fun rejectsEndpointContainingWhitespace() = runBlockingTest { rejectsEndpoint("https://localhost:${server.port}/v1/chat completions") }
 
     @Test fun rejectsInvalidModelValuesBeforeNetworkRequest() = runBlockingTest {
         for (invalidModel in listOf("", "model with spaces", "model?query", "x".repeat(161))) {
@@ -76,5 +76,5 @@ class HttpModelProviderValidationTest {
         client
     )
 
-    private suspend fun runBlockingTest(block: suspend () -> Unit) = kotlinx.coroutines.runBlocking { block() }
+    private fun runBlockingTest(block: suspend () -> Unit) = kotlinx.coroutines.runBlocking { block() }
 }
