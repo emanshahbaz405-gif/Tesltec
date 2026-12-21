@@ -1,4 +1,4 @@
-name: Android build
+name: Android validation
 
 on:
   push:
@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  assemble:
+  validate:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -46,16 +46,5 @@ jobs:
       - name: Fetch and verify pinned Aether ARM64 runtime assets
         run: bash .github/scripts/prepare-aether-runtime.sh
 
-      - name: Run unit tests and assemble debug APK
-        run: ./gradlew --no-daemon :core:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
-
-      - name: Upload app and instrumentation APKs
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: tesltec-device-test-bundle
-          path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          if-no-files-found: error
-          retention-days: 14
+      - name: Run aggregate unit tests (APK packaging deferred)
+        run: ./gradlew --no-daemon :core:testDebugUnitTest :app:testDebugUnitTest

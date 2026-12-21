@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -104,6 +105,8 @@ private fun TesltecApp(activity: ComponentActivity) {
     val busy = remember { mutableStateOf(false) }
     val activeRequest = remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val status = remember { mutableStateOf("برای شروع، ارائه‌دهنده و کلید API خود را تنظیم کن.") }
+    val providerStatuses = remember { mutableStateMapOf<ProviderKind, String>() }
+    fun setProviderStatus(message: String) { providerStatuses[provider.value] = message; status.value = message }
     val currentConversation = remember { mutableStateOf<String?>(null) }
     val history = remember { mutableStateListOf<ConversationSummary>() }
     val messages = remember { mutableStateListOf<StoredChatMessage>() }
@@ -172,7 +175,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         customAssistantTitle.value = ""
                                         customAssistantPrompt.value = ""
                                         showAssistantManager.value = false
-                                    }.onFailure { status.value = it.message ?: "ساخت دستیار ناموفق بود." }
+                                    }.onFailure { setProviderStatus(it.message ?: "ساخت دستیار ناموفق بود.") }
                                 },
                                 enabled = customAssistantTitle.value.isNotBlank() && customAssistantPrompt.value.isNotBlank()
                             ) { Text("ذخیره دستیار") }
@@ -193,6 +196,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         selected = provider.value == kind,
                                         onClick = {
                                             provider.value = kind
+                                            status.value = providerStatuses[kind] ?: "برای این ارائه‌دهنده هنوز درخواستی ارسال نشده است."
                                             model.value = when (kind) {
                                                 ProviderKind.OPENAI -> "gpt-4.1-mini"
                                                 ProviderKind.ANTHROPIC -> "claude-3-5-haiku-latest"
@@ -208,6 +212,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     )
                                 }
                             }
+                            Text(listOf(ProviderKind.OPENAI, ProviderKind.ANTHROPIC, ProviderKind.GEMINI, ProviderKind.OPENAI_COMPATIBLE).joinToString("  •  ") { kind -> "${kind.name.lowercase()}: ${providerStatuses[kind] ?: "آماده"}" }, color = Color(0xFF9FB3C2), fontSize = 10.sp)
                             OutlinedTextField(
                                 value = model.value,
                                 onValueChange = { model.value = it },
@@ -239,10 +244,10 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     val key = apiKeyInput.value.trim()
                                     if (key.isNotEmpty()) {
                                         runCatching { vault.put(provider.value.name.lowercase(), key) }
-                                            .onSuccess { apiKeyInput.value = ""; status.value = "کلید API به‌صورت رمز‌شده ذخیره شد." }
-                                            .onFailure { status.value = it.message ?: "ذخیره کلید ناموفق بود." }
+                                            .onSuccess { apiKeyInput.value = ""; setProviderStatus("کلید API به‌صورت رمز‌شده ذخیره شد.") }
+                                            .onFailure { setProviderStatus(it.message ?: "ذخیره کلید ناموفق بود.") }
                                     } else {
-                                        status.value = if (vault.hasKey(provider.value.name.lowercase())) "برای این ارائه‌دهنده کلید ذخیره شده است." else "ابتدا کلید API را وارد کن."
+                                        setProviderStatus(if (vault.hasKey(provider.value.name.lowercase())) "برای این ارائه‌دهنده کلید ذخیره شده است." else "ابتدا کلید API را وارد کن.")
                                     }
                                     preferences.edit()
                                         .putString("model", model.value)
@@ -326,11 +331,12 @@ private fun TesltecApp(activity: ComponentActivity) {
                             val text = draft.value.trim()
                             if (text.isEmpty() || busy.value) return@Button
                             if (!vault.hasKey(provider.value.name.lowercase())) {
-                                status.value = "ابتدا کلید API این ارائه‌دهنده را ذخیره کن."
+                                setProviderStatus("ابتدا کلید API این ارائه‌دهنده را ذخیره کن.")
                                 showSettings.value = true
                                 return@Button
                             }
                             busy.value = true
+                            setProviderStatus("در حال اتصال و دریافت پاسخ از ${provider.value.name.lowercase()}…")
                             draft.value = ""
                             val requestJob = scope.launch {
                                 var assistantMessageId: String? = null
@@ -338,8 +344,14 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     val activeConversationId = currentConversation.value
                                         ?: conversations.createConversation(text.take(70), assistantId.value, ACTIVE_PROJECT)
                                             .also { currentConversation.value = it }
-                                    conversations.addMessage(activeConversationId, "user", text)
-                                    messages.add(StoredChatMessage("local-${System.nanoTime()}", activeConversationId, "user", text, System.currentTimeMillis()))
+                                    val lastStored = conversations.getMessages(activeConversationId).lastOrNull()
+                                    val isRetryOfLastPrompt = lastStored?.role == "user" && lastStored.content == text
+                                    if (!isRetryOfLastPrompt) {
+                                        conversations.addMessage(activeConversationId, "user", text)
+                                        if (messages.none { it.role == "user" && it.content == text }) {
+                                            messages.add(StoredChatMessage("local-${System.nanoTime()}", activeConversationId, "user", text, System.currentTimeMillis()))
+                                        }
+                                    }
                                     val profile = assistantProfiles.first { it.id == assistantId.value }
                                     val prior = conversations.getMessages(activeConversationId)
                                     val promptMessages = listOf(ModelMessage("system", profile.systemPrompt)) +
@@ -362,23 +374,35 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         }
                                     }
                                     conversations.addMessage(activeConversationId, "assistant", answer.content)
-                                    status.value = "پاسخ دریافت شد."
+                                    setProviderStatus("پاسخ دریافت شد.")
                                     refreshHistory()
                                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                                     draft.value = text
-                                    status.value = "درخواست لغو شد؛ می‌توانی دوباره تلاش کنی."
+                                    setProviderStatus("درخواست لغو شد؛ متن پیام برای تلاش مجدد حفظ شد.")
                                     assistantMessageId?.let { id ->
                                         val index = messages.indexOfFirst { it.id == id }
-                                        if (index >= 0 && messages[index].content.isBlank()) messages.removeAt(index)
+                                        if (index >= 0) {
+                                            val partial = messages[index].content
+                                            if (partial.isBlank()) messages.removeAt(index)
+                                            else messages[index] = messages[index].copy(content = partial + "\n\n[پاسخ ناقص — ذخیره نشده؛ پیام اصلی برای تلاش مجدد حفظ شده است]")
+                                        }
                                     }
                                     throw cancelled
                                 } catch (error: Exception) {
                                     draft.value = text
-                                    status.value = when (error) {
+                                    setProviderStatus(when (error) {
                                         is SocketTimeoutException -> "مهلت پاسخ تمام شد؛ اتصال را بررسی و دوباره تلاش کن."
                                         is UnknownHostException -> "نشانی سرور پیدا نشد؛ اینترنت یا Endpoint را بررسی کن."
                                         is IOException -> "ارتباط شبکه قطع شد؛ پیام حفظ شده و امکان تلاش دوباره وجود دارد."
                                         else -> error.message ?: "ارتباط با ارائه‌دهنده ناموفق بود."
+                                    })
+                                    assistantMessageId?.let { id ->
+                                        val index = messages.indexOfFirst { it.id == id }
+                                        if (index >= 0) {
+                                            val partial = messages[index].content
+                                            if (partial.isBlank()) messages.removeAt(index)
+                                            else messages[index] = messages[index].copy(content = partial + "\n\n[پاسخ ناقص — ذخیره نشده؛ پیام اصلی برای تلاش مجدد حفظ شده است]")
+                                        }
                                     }
                                 } finally {
                                     busy.value = false

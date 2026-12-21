@@ -73,28 +73,33 @@ class HttpModelProviderStreamingTest {
     }
 
     @Test fun cancellingRequestCancelsUnderlyingHttpCallPromptly() = runBlocking {
-        server.enqueue(MockResponse().setHeadersDelay(5, TimeUnit.SECONDS)
-            .setHeader("Content-Type", "text/event-stream")
-            .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"late\"}}]}\\n\\n"))
-        val request = launch {
-            provider(ProviderKind.OPENAI).stream(listOf(ModelMessage("user", "Hi"))) { }
-        }
-        // Wait until OkHttp has sent the request and is blocked waiting for response headers.
-        assertTrue(server.takeRequest(2, TimeUnit.SECONDS) != null)
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val request = launch { provider(ProviderKind.OPENAI).stream(listOf(ModelMessage("user", "Hi"))) { } }
+        assertTrue("Request must reach server", server.takeRequest(2, TimeUnit.SECONDS) != null)
         request.cancel()
         withTimeout(2_000) { request.join() }
         assertTrue(request.isCancelled)
+        assertEquals(1, server.requestCount)
     }
 
-    @Test fun disconnectedResponseBodyFailsInsteadOfReturningPartialAnswer() = runBlocking {
-        server.enqueue(MockResponse()
-            .setHeader("Content-Type", "text/event-stream")
-            .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"part\"}}]}\\n\\n")
-            .setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY))
-        val failure = runCatching {
-            provider(ProviderKind.OPENAI).stream(listOf(ModelMessage("user", "Hi"))) { }
-        }.exceptionOrNull()
-        assertTrue("A truncated response must fail", failure != null)
+    @Test fun readTimeoutFailsIndependentlyOfConnectTimeout() = runBlocking {
+        val shortClient = client.newBuilder().readTimeout(100, TimeUnit.MILLISECONDS).build()
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream")
+            .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"late\"}}]}\n\n")
+            .setBodyDelay(600, TimeUnit.MILLISECONDS))
+        val failure = runCatching { provider(ProviderKind.OPENAI, shortClient).stream(listOf(ModelMessage("user", "Hi"))) { } }.exceptionOrNull()
+        assertTrue(failure is java.net.SocketTimeoutException)
+    }
+
+    @Test fun disconnectedResponseBodyFailsAfterPartialText() = runBlocking {
+        val first = "data: {\"choices\":[{\"delta\":{\"content\":\"part\"}}]}\n\n"
+        val body = first + "data: \"" + "x".repeat(600) + "\"\n\n"
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream")
+            .setChunkedBody(body, 32).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY))
+        var emitted = ""
+        val failure = runCatching { provider(ProviderKind.OPENAI).stream(listOf(ModelMessage("user", "Hi"))) { emitted += it } }.exceptionOrNull()
+        assertTrue(failure != null)
+        assertEquals("part", emitted)
     }
 
     @Test fun providerErrorEventFailsWithoutReturningPartialAnswer() = runBlocking {
@@ -118,7 +123,7 @@ class HttpModelProviderStreamingTest {
         assertTrue(failure != null)
     }
 
-    private fun provider(kind: ProviderKind) = HttpModelProvider(
+    private fun provider(kind: ProviderKind, httpClient: OkHttpClient = client) = HttpModelProvider(
         ProviderConfig(
             id = kind.name.lowercase(),
             kind = kind,
@@ -128,6 +133,6 @@ class HttpModelProviderStreamingTest {
             }
         ),
         ApiKeySource { "test-secret" },
-        client
+        httpClient
     )
 }
