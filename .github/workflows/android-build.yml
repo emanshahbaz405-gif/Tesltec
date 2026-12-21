@@ -1,3 +1,4 @@
+# CI validates unit tests only; APK packaging is intentionally deferred.
 name: Android validation
 
 on:
