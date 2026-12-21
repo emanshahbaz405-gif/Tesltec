@@ -1,4 +1,5 @@
 name: Android cloud-test artifacts
+# Manual/on-demand APK packaging for remote device validation; not a release workflow.
 
 on:
   workflow_dispatch:
