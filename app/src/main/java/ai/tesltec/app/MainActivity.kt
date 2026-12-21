@@ -105,8 +105,21 @@ private fun TesltecApp(activity: ComponentActivity) {
     val busy = remember { mutableStateOf(false) }
     val activeRequest = remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val status = remember { mutableStateOf("برای شروع، ارائه‌دهنده و کلید API خود را تنظیم کن.") }
-    val providerStatuses = remember { mutableStateMapOf<ProviderKind, String>() }
-    fun setProviderStatus(message: String) { providerStatuses[provider.value] = message; status.value = message }
+    val providerStatusManager = remember { ProviderConnectionManager(provider.value) }
+    fun setProviderStatus(
+        message: String,
+        state: ProviderConnectionState = when {
+            message.contains("لغو") -> ProviderConnectionState.CANCELLED
+            message.contains("در حال اتصال") -> ProviderConnectionState.CONNECTING
+            message.contains("موفق") || message.contains("پاسخ دریافت شد") -> ProviderConnectionState.CONNECTED
+            message.contains("خطا") || message.contains("ناموفق") || message.contains("قطع") ||
+                message.contains("مهلت") || message.contains("پیدا نشد") -> ProviderConnectionState.ERROR
+            else -> ProviderConnectionState.READY
+        }
+    ) {
+        providerStatusManager.update(provider.value, state, message)
+        status.value = message
+    }
     val currentConversation = remember { mutableStateOf<String?>(null) }
     val history = remember { mutableStateListOf<ConversationSummary>() }
     val messages = remember { mutableStateListOf<StoredChatMessage>() }
@@ -196,7 +209,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         selected = provider.value == kind,
                                         onClick = {
                                             provider.value = kind
-                                            status.value = providerStatuses[kind] ?: "برای این ارائه‌دهنده هنوز درخواستی ارسال نشده است."
+                                            status.value = providerStatusManager.select(kind).message
                                             model.value = when (kind) {
                                                 ProviderKind.OPENAI -> "gpt-4.1-mini"
                                                 ProviderKind.ANTHROPIC -> "claude-3-5-haiku-latest"
@@ -212,7 +225,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     )
                                 }
                             }
-                            Text(listOf(ProviderKind.OPENAI, ProviderKind.ANTHROPIC, ProviderKind.GEMINI, ProviderKind.OPENAI_COMPATIBLE).joinToString("  •  ") { kind -> "${kind.name.lowercase()}: ${providerStatuses[kind] ?: "آماده"}" }, color = Color(0xFF9FB3C2), fontSize = 10.sp)
+                            Text(listOf(ProviderKind.OPENAI, ProviderKind.ANTHROPIC, ProviderKind.GEMINI, ProviderKind.OPENAI_COMPATIBLE).joinToString("  •  ") { kind -> "${kind.name.lowercase()}: ${providerStatusManager.statusFor(kind).message}" }, color = Color(0xFF9FB3C2), fontSize = 10.sp)
                             OutlinedTextField(
                                 value = model.value,
                                 onValueChange = { model.value = it },
