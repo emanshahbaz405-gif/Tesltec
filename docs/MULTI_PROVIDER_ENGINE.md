@@ -2,32 +2,30 @@
 
 ## Implemented foundation
 
-- Provider-neutral `ModelProvider` contract.
-- HTTP adapters for OpenAI Chat Completions, Anthropic Messages, Google Gemini and OpenAI-compatible services.
-- Request-time credential resolution through `ApiKeySource`; secrets are not embedded in provider configuration.
+- One provider-neutral `ModelProvider` interface.
+- HTTP adapter for OpenAI Chat Completions, Anthropic Messages, Google Gemini generateContent and OpenAI-compatible endpoints.
+- Provider/model selection through immutable `ProviderConfig`.
+- Credentials are resolved at request time through `ApiKeySource`; no API key is embedded in source or provider configuration.
 - HTTPS-only endpoint validation, bounded prompt/response sizes, finite timeouts and disabled automatic retries.
-- SSE streaming and provider-specific delta extraction.
-- Compose chat integration with provider status, user cancellation, prompt restoration and transient partial-answer marking.
+- Error responses expose HTTP status only, not provider response bodies that might contain sensitive diagnostics.
+- The Persian Android chat screen uses the provider adapter and encrypted API-key vault.
+- The settings UI now offers OpenAI-compatible provider selection and a persisted HTTPS endpoint field, passed to the adapter only for that provider.
 
-## Current state: in progress
+## Current work
 
-The implementation is not accepted until aggregate CI is green. At main commit `128a8df2550de2513a30f26e524ea9ee969e6b41`, CI run 71 failed in `cancellingRequestCancelsUnderlyingHttpCallPromptly`. The disconnect test passed in that run. Do not describe cancellation as verified until the failing case is fixed and rerun successfully.
+The multi-provider step is in progress. The next implementation slices are:
+1. Add automated adapter tests for endpoint validation, request serialization and response extraction across all provider formats.
+2. Add streaming response support with bounded incremental parsing and cancellation that closes the active HTTP call.
+3. Connect streaming and cancellation to the Compose chat UI without losing persisted conversation consistency.
+4. Improve provider settings validation and clarify model/endpoint requirements.
 
-## Required test matrix
+## Provider caveats
 
-- Separate streaming/request-shape checks for OpenAI, Anthropic, Gemini and OpenAI-compatible endpoints.
-- Cancellation closes the active OkHttp call promptly and is surfaced as coroutine cancellation, not an unhandled transport IOException.
-- Independent connect/read timeout behavior.
-- Mid-stream disconnect after at least one valid emitted delta.
-- Provider error events, JSON error payloads, malformed JSON and non-event-stream content type.
-- Invalid HTTPS endpoint, unsupported query, malformed host/port and invalid model identifier.
-- UI provider status after success, cancellation, timeout, network failure and provider switch.
-- Partial assistant text is not committed as a final conversation message; manual retry preserves the prompt without duplicating history.
+- OpenAI-compatible services must expose the Chat Completions request/response shape.
+- Custom endpoints must use HTTPS. Private/self-hosted endpoints may require a deliberate per-endpoint trust policy.
+- Provider model IDs are supplied by settings and are not assumed to be interchangeable.
+- Do not log API keys, authorization headers, full provider response bodies or prompts by default.
 
-## Design constraints
+## Runtime dependency boundary
 
-- Do not add automatic retries: a partially delivered response could otherwise be duplicated.
-- Do not persist partial assistant text as a successful response.
-- Do not log prompts, credentials, authorization headers or full provider error bodies.
-- Keep provider streaming independent of the physical Alpine Runtime gate.
-- Keep APK packaging deferred until all requested implementation and CI stages are accepted.
+Provider UI/streaming work can proceed independently of the physical Alpine validation. Pi Bridge integration and phone-runtime dependent work remain blocked until the ARM64 Android 13+ Alpine/Node instrumentation suite passes on a physical device.
