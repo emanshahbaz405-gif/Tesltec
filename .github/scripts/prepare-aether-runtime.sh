@@ -65,11 +65,16 @@ download_verified "pi-bridge/src/extensions.ts" "7ddf839e1eb70d29f7975813f4058be
 download_verified "pi-bridge/src/model-config.ts" "f7658b7623a65f927d07b423b6b785bd05567645" "${BRIDGE_WORK}/src/model-config.ts"
 download_verified "pi-bridge/src/network.ts" "4c7be857f94e4981146888c47207b282b7dd7277" "${BRIDGE_WORK}/src/network.ts"
 download_verified "pi-bridge/src/protocol-output.ts" "2132a0d7cf819827a8bb55ede483e8bc58fbeaa5" "${BRIDGE_WORK}/src/protocol-output.ts"
+download_verified "pi-bridge/tests/bridge.test.mjs" "609fa005abc698c46c3b3ab5c50dbd7548b98f0a" "${BRIDGE_WORK}/tests/bridge.test.mjs"
 
 (
   cd "${BRIDGE_WORK}"
   npm ci --legacy-peer-deps --no-audit --no-fund
-  npm test
+  npm run build
+  test -s tests/bridge.test.mjs || { echo "Pinned Pi Bridge test suite is missing or empty." >&2; exit 1; }
+  node --test --test-reporter=tap tests/*.test.mjs | tee test-results.tap
+  grep -Eq "^# tests [1-9][0-9]*$" test-results.tap || { echo "Pi Bridge test runner discovered zero tests." >&2; exit 1; }
+  grep -Eq "^# fail 0$" test-results.tap || { echo "Pi Bridge tests reported failures." >&2; exit 1; }
 )
 
 mkdir -p "${BRIDGE_DEST}"
