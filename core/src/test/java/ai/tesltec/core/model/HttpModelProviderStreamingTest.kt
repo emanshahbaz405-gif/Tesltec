@@ -1,7 +1,7 @@
 package ai.tesltec.core.model
 
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -74,7 +74,7 @@ class HttpModelProviderStreamingTest {
 
     @Test fun cancellingRequestCancelsUnderlyingHttpCallPromptly() = runBlocking {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
-        val request = launch { provider(ProviderKind.OPENAI).stream(listOf(ModelMessage("user", "Hi"))) { } }
+        val request = launch(Dispatchers.IO) { provider(ProviderKind.OPENAI).stream(listOf(ModelMessage("user", "Hi"))) { } }
         assertTrue("Request must reach server", server.takeRequest(2, TimeUnit.SECONDS) != null)
         request.cancel()
         withTimeout(2_000) { request.join() }
@@ -95,7 +95,7 @@ class HttpModelProviderStreamingTest {
         val first = "data: {\"choices\":[{\"delta\":{\"content\":\"part\"}}]}\n\n"
         val body = first + "data: \"" + "x".repeat(600) + "\"\n\n"
         server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream")
-            .setChunkedBody(body, 32).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY))
+            .setChunkedBody(body, first.toByteArray(Charsets.UTF_8).size).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY))
         var emitted = ""
         val failure = runCatching { provider(ProviderKind.OPENAI).stream(listOf(ModelMessage("user", "Hi"))) { emitted += it } }.exceptionOrNull()
         assertTrue(failure != null)
