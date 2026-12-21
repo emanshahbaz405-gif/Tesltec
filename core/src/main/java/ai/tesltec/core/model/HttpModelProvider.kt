@@ -2,12 +2,15 @@ package ai.tesltec.core.model
 
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.io.IOException
 import java.net.URI
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -117,6 +120,16 @@ class HttpModelProvider(
                     }
                 }
             }
+        } catch (failure: IOException) {
+            // OkHttp reports Call.cancel() as IOException while execute()/readLine() unwinds.
+            // If cancellation initiated this I/O failure, preserve structured coroutine
+            // cancellation instead of propagating a transport exception to the parent scope.
+            if (!currentCoroutineContext().isActive) {
+                throw CancellationException("Streaming request was cancelled").also {
+                    it.initCause(failure)
+                }
+            }
+            throw failure
         } finally {
             cancellation?.dispose()
         }
