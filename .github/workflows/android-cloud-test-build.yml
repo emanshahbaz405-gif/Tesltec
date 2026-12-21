@@ -1,0 +1,70 @@
+name: Android cloud-test artifacts
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/android-cloud-test-build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tesltec-cloud-test-artifacts-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-test-apks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Check repository health
+        env:
+          BASE_SHA: ${{ github.event.before || github.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: bash .github/scripts/check-repository-health.sh
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Node.js for pinned Pi bridge assets
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK 36
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Fetch and verify pinned Aether ARM64 runtime assets
+        run: bash .github/scripts/prepare-aether-runtime.sh
+
+      - name: Assemble app and instrumentation-test APKs
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Upload cloud-test APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: tesltec-android-cloud-test-${{ github.sha }}
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
