@@ -45,6 +45,13 @@ class ProviderConnectionManagerTest {
         assertEquals(ProviderKind.GEMINI, manager.selectedProvider)
     }
 
+    @Test fun selectingUninitializedProviderReturnsReadyStateAndUpdatesSelection() {
+        val manager = ProviderConnectionManager(ProviderKind.OPENAI)
+        val selected = manager.select(ProviderKind.OPENAI_COMPATIBLE)
+        assertEquals(ProviderConnectionState.READY, selected.state)
+        assertEquals(ProviderKind.OPENAI_COMPATIBLE, manager.selectedProvider)
+    }
+
     @Test fun snapshotIsImmutableAndContainsOnlyRecordedProviders() {
         val manager = ProviderConnectionManager()
         manager.update(ProviderKind.OPENAI, ProviderConnectionState.CONNECTING, "connecting")
