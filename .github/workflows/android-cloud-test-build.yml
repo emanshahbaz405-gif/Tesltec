@@ -60,6 +60,23 @@ jobs:
       - name: Assemble app and instrumentation-test APKs
         run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
 
+      - name: Verify APK signature, alignment, manifest, and package contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          test -s "$APK"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          "$TOOLS/zipalign" -c -v 4 "$APK"
+          "$TOOLS/aapt" dump badging "$APK" | tee /tmp/tesltec-apk-badging.txt
+          grep -F "package: name='ai.tesltec.app'" /tmp/tesltec-apk-badging.txt
+          grep -F "sdkVersion:'26'" /tmp/tesltec-apk-badging.txt
+          grep -F "targetSdkVersion:'35'" /tmp/tesltec-apk-badging.txt
+          unzip -t "$APK"
+          sha256sum "$APK"
+          echo "APK verification completed successfully."
+
       - name: Upload cloud-test APK artifacts
         uses: actions/upload-artifact@v4
         with:
