@@ -6,4 +6,8 @@ data class MemoryRecord(
     val category: String,
     val content: String,
     val sensitivity: String = "private",
+    val priority: Int = 2,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val expiresAt: Long? = null,
 )
