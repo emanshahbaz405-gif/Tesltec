@@ -336,7 +336,7 @@ private fun TesltecApp(activity: ComponentActivity) {
         }
     }
 
-    LaunchedEffect(Unit) { refreshHistory(); refreshAssistantRunHistory() }
+    LaunchedEffect(Unit) { assistantRunStore.recoverInterruptedRuns(); refreshHistory(); refreshAssistantRunHistory(); refreshToolAudit() }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Surface(modifier = Modifier.fillMaxSize(), color = Navy) {
