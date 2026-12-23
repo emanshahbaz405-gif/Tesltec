@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -32,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +63,9 @@ import ai.tesltec.app.chat.ConversationSummary
 import ai.tesltec.app.chat.StoredChatMessage
 import ai.tesltec.app.security.AndroidApiKeyVault
 import ai.tesltec.app.memory.EncryptedProjectMemoryStore
+import ai.tesltec.app.tools.ToolAuditStore
+import ai.tesltec.app.tools.ProjectMemoryListTool
+import ai.tesltec.app.tools.ProjectMemorySaveTool
 import ai.tesltec.core.model.HttpModelProvider
 import ai.tesltec.core.model.ModelMessage
 import ai.tesltec.core.model.ProviderConfig
@@ -71,10 +76,63 @@ import ai.tesltec.core.agents.AssistantDescriptor
 import ai.tesltec.core.agents.AssistantDomain
 import ai.tesltec.core.agents.AgentOutput
 import ai.tesltec.core.agents.AgentWorkItem
+import ai.tesltec.core.connectors.GitHubReadOnlyConnector
+import ai.tesltec.core.security.RiskLevel
+import ai.tesltec.tools.ToolRegistry
+import ai.tesltec.tools.ToolApprovalGate
+import ai.tesltec.tools.ToolApprovalDecision
+import ai.tesltec.tools.ToolCallRequest
+import ai.tesltec.tools.ToolDescriptor
+import ai.tesltec.tools.ToolExecutionResult
+import ai.tesltec.tools.ToolCallOutcome
+import ai.tesltec.tools.GitHubCurrentUserTool
+import ai.tesltec.tools.GitHubRepositoryLookupTool
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import kotlinx.coroutines.launch
 
 private val Navy = Color(0xFF071827)
 private val Cyan = Color(0xFF42D6E8)
+
+private data class PendingToolApproval(
+    val request: ToolCallRequest,
+    val descriptor: ToolDescriptor,
+    val decision: CompletableDeferred<ToolApprovalDecision>
+)
+
+private data class AssistantToolCall(val toolId: String, val arguments: Map<String, String>)
+
+private fun parseAssistantToolCall(content: String): AssistantToolCall? = runCatching {
+    val prefix = "TESLTEC_TOOL_CALL:"
+    val trimmed = content.trim()
+    require(trimmed.startsWith(prefix))
+    val json = JSONObject(trimmed.removePrefix(prefix).trim())
+    val toolId = json.getString("tool_id")
+    val argsObject = json.optJSONObject("arguments") ?: JSONObject()
+    val args = linkedMapOf<String, String>()
+    val keys = argsObject.keys()
+    while (keys.hasNext()) {
+        val key = keys.next()
+        val value = argsObject.get(key)
+        require(value is String) { "پارامترهای ابزار باید رشته باشند." }
+        args[key] = value
+    }
+    require(toolId.matches(Regex("[A-Za-z0-9_.-]{1,128}")))
+    AssistantToolCall(toolId, args)
+}.getOrNull()
+
+private fun assistantToolInstructions(): String = """
+ابزارهای مجاز Tesltec:
+- github.current_user: خواندن حساب GitHub متصل؛ بدون پارامتر.
+- github.repository.read: خواندن مخزن؛ پارامترهای owner و name.
+- project_memory.list: خواندن یادداشت‌های غیرحساس پروژه؛ پارامتر project_id.
+- project_memory.save_note: ذخیره یادداشت در حافظه پروژه؛ پارامترهای project_id و content. این ابزار نوشتنی است و حتماً باید تأیید صریح کاربر را بگیرد.
+اگر واقعاً به یکی از ابزارها نیاز داری، فقط این قالب را برگردان و هیچ متن دیگری اضافه نکن:
+TESLTEC_TOOL_CALL:{"tool_id":"project_memory.save_note","arguments":{"project_id":"personal","content":"متن یادداشت"}}
+از شناسه ابزارهای فهرست‌شده و فقط پارامترهای تعریف‌شده استفاده کن. هرگز ادعا نکن ابزاری اجرا شده مگر نتیجه آن را دریافت کرده باشی. پس از دریافت نتیجه ابزار، پاسخ نهایی عادی بده و ابزار دیگری درخواست نکن.
+""".trimIndent()
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
