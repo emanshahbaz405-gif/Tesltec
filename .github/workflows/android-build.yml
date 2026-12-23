@@ -58,17 +58,23 @@ jobs:
       - name: Run aggregate unit tests (APK packaging deferred)
         run: ./gradlew --no-daemon :core:testDebugUnitTest :tools:testDebugUnitTest :app:testDebugUnitTest
 
+      - name: Enable KVM for Android Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          ls -l /dev/kvm
+
       - name: Run Android history, encryption and audit instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          # Current Android Emulator releases reject -accel off unless TCG is explicitly enabled.
-          # The action disables Linux hardware acceleration on hosted Ubuntu runners.
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 36
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          disable-linux-hw-accel: false
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
           script: ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest
