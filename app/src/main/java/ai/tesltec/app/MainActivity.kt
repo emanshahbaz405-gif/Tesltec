@@ -123,16 +123,27 @@ private fun parseAssistantToolCall(content: String): AssistantToolCall? = runCat
     AssistantToolCall(toolId, args)
 }.getOrNull()
 
-private fun assistantToolInstructions(activeProjectId: String): String = """
-ابزارهای مجاز Tesltec:
-- github.current_user: خواندن حساب GitHub متصل؛ بدون پارامتر.
-- github.repository.read: خواندن مخزن؛ پارامترهای owner و name.
-- project_memory.list: خواندن یادداشت‌های غیرحساس پروژه؛ پارامتر project_id.
-- project_memory.save_note: ذخیره یادداشت در حافظه پروژه؛ پارامترهای project_id و content. این ابزار نوشتنی است و حتماً باید تأیید صریح کاربر را بگیرد.
+private fun assistantToolInstructions(activeProjectId: String, descriptors: List<ToolDescriptor>): String {
+    val catalog = descriptors.joinToString("\\n") { descriptor ->
+        val schema = when (descriptor.id) {
+            "github.current_user" -> "بدون پارامتر"
+            "github.repository.read" -> "owner و name"
+            "project_memory.list" -> "project_id"
+            "project_memory.save_note" -> "project_id و content"
+            else -> "پارامترها مطابق قرارداد ابزار"
+        }
+        "- ${descriptor.id}: ${descriptor.title}؛ پارامترها: $schema؛ سطح خطر: ${descriptor.risk.name}"
+    }
+    return """
+ابزارهای ثبت‌شده در Registry:
+$catalog
+برای هر ابزار فقط پارامترهای تعریف‌شده در قرارداد آن را بفرست. project_id باید دقیقاً برابر پروژه فعال باشد: $activeProjectId.
+ابزارهای نوشتنی و حساس فقط پس از نمایش پنجره و تأیید صریح کاربر اجرا می‌شوند.
 اگر واقعاً به یکی از ابزارها نیاز داری، فقط این قالب را برگردان و هیچ متن دیگری اضافه نکن:
 TESLTEC_TOOL_CALL:{"tool_id":"project_memory.save_note","arguments":{"project_id":"$activeProjectId","content":"متن یادداشت"}}
-از شناسه ابزارهای فهرست‌شده و فقط پارامترهای تعریف‌شده استفاده کن. هرگز ادعا نکن ابزاری اجرا شده مگر نتیجه آن را دریافت کرده باشی. پس از دریافت نتیجه ابزار، پاسخ نهایی عادی بده و ابزار دیگری درخواست نکن.
+از شناسه ابزارهای فهرست‌شده استفاده کن. هرگز ادعا نکن ابزاری اجرا شده مگر نتیجه آن را دریافت کرده باشی. پس از دریافت نتیجه ابزار، پاسخ نهایی عادی بده و ابزار دیگری درخواست نکن.
 """.trimIndent()
+}
 
 private suspend fun resolveAssistantToolCall(
     initialContent: String,
@@ -1054,7 +1065,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         activeRunStepId = assistantRunStore.startStep(executionRunId!!, activeProjectId.value, activeConversationId, synthesisItem.id, generalProfile.id)
                                         refreshAssistantRunHistory()
                                         val synthesisContext = assistantCoordinator.contextFor(synthesisItem, plan, outputs)
-                                        val finalPrompt = listOf(ModelMessage("system", generalProfile.systemPrompt + memoryContext + assistantToolInstructions(activeProjectId.value) + "\n\nپاسخ نهایی را با تلفیق نتایج زیر تهیه کن؛ اختلاف‌ها و عدم‌قطعیت‌ها را حفظ کن." + synthesisContext)) +
+                                        val finalPrompt = listOf(ModelMessage("system", generalProfile.systemPrompt + memoryContext + assistantToolInstructions(activeProjectId.value, toolRegistry.list()) + "\n\nپاسخ نهایی را با تلفیق نتایج زیر تهیه کن؛ اختلاف‌ها و عدم‌قطعیت‌ها را حفظ کن." + synthesisContext)) +
                                             prior.map { ModelMessage(it.role, it.content) }
                                         val finalAnswer = modelClient.stream(finalPrompt) { chunk ->
                                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
