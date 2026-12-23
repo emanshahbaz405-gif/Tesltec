@@ -124,7 +124,7 @@ private fun parseAssistantToolCall(content: String): AssistantToolCall? = runCat
 }.getOrNull()
 
 private fun assistantToolInstructions(activeProjectId: String, descriptors: List<ToolDescriptor>): String {
-    val catalog = descriptors.joinToString("\\n") { descriptor ->
+    val catalog = descriptors.joinToString("\n") { descriptor ->
         val schema = when (descriptor.id) {
             "github.current_user" -> "بدون پارامتر"
             "github.repository.read" -> "owner و name"
