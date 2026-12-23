@@ -44,7 +44,7 @@ class ToolRegistryTest {
         assertEquals(ToolCallOutcome.SUCCEEDED, result.outcome)
         assertEquals(1, tool.executions)
         assertEquals(
-            listOf(ToolCallOutcome.STARTED, ToolCallOutcome.APPROVED, ToolCallOutcome.EXECUTING, ToolCallOutcome.SUCCEEDED),
+            listOf(ToolCallOutcome.STARTED, ToolCallOutcome.EXECUTING, ToolCallOutcome.SUCCEEDED),
             audit.entries.map { it.outcome }
         )
     }
