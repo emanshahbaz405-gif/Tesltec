@@ -56,6 +56,10 @@ fun interface ToolAuditSink {
     suspend fun append(entry: ToolAuditEntry)
 }
 
+interface ToolRequestClaimStore {
+    suspend fun claimRequest(requestId: String): Boolean
+}
+
 fun interface ToolApprovalGate {
     /** Returns only after an explicit approve, deny or cancel action from the user. */
     suspend fun requestApproval(
@@ -90,7 +94,7 @@ class ToolRegistry {
         audit: ToolAuditSink,
     ): ToolExecutionResult {
         validateRequest(request)
-        val isNewRequest = synchronized(claimedRequestIds) { claimedRequestIds.add(request.requestId) }
+        val isNewRequest = if (audit is ToolRequestClaimStore) audit.claimRequest(request.requestId) else synchronized(claimedRequestIds) { claimedRequestIds.add(request.requestId) }
         if (!isNewRequest) {
             val duplicateTool = find(request.toolId)
             val risk = duplicateTool?.descriptor?.risk ?: RiskLevel.READ_ONLY
