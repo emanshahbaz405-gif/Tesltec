@@ -1,6 +1,9 @@
 package ai.tesltec.tools
 
 import ai.tesltec.core.security.RiskLevel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 data class ToolDescriptor(
     val id: String,
@@ -22,7 +25,12 @@ data class ToolCallRequest(
     val arguments: Map<String, String>,
 )
 
-enum class ToolCallOutcome { STARTED, SUCCEEDED, FAILED, DENIED }
+enum class ToolApprovalDecision { APPROVED, DENIED, CANCELLED }
+
+enum class ToolCallOutcome {
+    STARTED, APPROVAL_REQUESTED, APPROVED, DENIED, EXECUTING,
+    SUCCEEDED, FAILED, CANCELLED
+}
 
 data class ToolExecutionResult(
     val requestId: String,
@@ -49,11 +57,14 @@ fun interface ToolAuditSink {
 }
 
 fun interface ToolApprovalGate {
-    /** Implementations must show the exact tool/action and wait for an explicit user decision. */
-    suspend fun requestApproval(request: ToolCallRequest, descriptor: ToolDescriptor): Boolean
+    /** Returns only after an explicit approve, deny or cancel action from the user. */
+    suspend fun requestApproval(
+        request: ToolCallRequest,
+        descriptor: ToolDescriptor
+    ): ToolApprovalDecision
 }
 
-/** In-memory registry; write-capable tools are deny-by-default until the UI approval gate returns true. */
+/** In-memory registry; all non-read-only tools are deny-by-default and audited at each lifecycle stage. */
 class ToolRegistry {
     private val tools = LinkedHashMap<String, TesltecTool>()
 
@@ -77,55 +88,89 @@ class ToolRegistry {
         approvalGate: ToolApprovalGate,
         audit: ToolAuditSink,
     ): ToolExecutionResult {
-        require(request.requestId.matches(Regex("[A-Za-z0-9_.:-]{1,100}")))
-        require(request.projectId.matches(Regex("[A-Za-z0-9_-]{1,80}")))
-        require(request.conversationId.matches(Regex("[A-Za-z0-9_.:-]{1,100}")))
-        require(request.arguments.size <= MAX_ARGUMENTS)
-        require(request.arguments.all { (key, value) ->
-            key.matches(Regex("[A-Za-z0-9_.-]{1,80}")) && value.length <= MAX_ARGUMENT_VALUE
-        })
-        require(request.arguments.entries.sumOf { it.key.length + it.value.length } <= MAX_ARGUMENT_TOTAL)
-
-        val tool = find(request.toolId) ?: return ToolExecutionResult(
-            request.requestId, request.toolId, ToolCallOutcome.FAILED, error = "ابزار ثبت نشده است."
-        )
-        val descriptor = tool.descriptor
-        val needsApproval = descriptor.requiresUserApproval || descriptor.risk != RiskLevel.READ_ONLY
-        val approved = if (needsApproval) approvalGate.requestApproval(request, descriptor) else true
-        if (!approved) {
-            audit.append(ToolAuditEntry(
-                request.requestId, request.projectId, request.conversationId, descriptor.id,
-                descriptor.risk, "DENIED", ToolCallOutcome.DENIED, System.currentTimeMillis()
-            ))
-            return ToolExecutionResult(request.requestId, descriptor.id, ToolCallOutcome.DENIED,
-                error = "کاربر اجرای این ابزار را تأیید نکرد.")
+        validateRequest(request)
+        val tool = find(request.toolId)
+        if (tool == null) {
+            val message = "ابزار ثبت نشده است."
+            audit.append(event(request, RiskLevel.READ_ONLY, "REQUESTED", ToolCallOutcome.STARTED))
+            audit.append(event(request, RiskLevel.READ_ONLY, "FAILED", ToolCallOutcome.FAILED, message))
+            return ToolExecutionResult(request.requestId, request.toolId, ToolCallOutcome.FAILED, error = message)
         }
 
-        audit.append(ToolAuditEntry(
-            request.requestId, request.projectId, request.conversationId, descriptor.id,
-            descriptor.risk, if (needsApproval) "APPROVED" else "READ_ONLY",
-            ToolCallOutcome.STARTED, System.currentTimeMillis()
-        ))
+        val descriptor = tool.descriptor
+        val needsApproval = descriptor.requiresUserApproval || descriptor.risk != RiskLevel.READ_ONLY
+        audit.append(event(request, descriptor.risk, "REQUESTED", ToolCallOutcome.STARTED))
+
+        if (needsApproval) {
+            audit.append(event(request, descriptor.risk, "PENDING", ToolCallOutcome.APPROVAL_REQUESTED))
+            val decision = try {
+                approvalGate.requestApproval(request, descriptor)
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) {
+                    audit.append(event(request, descriptor.risk, "CANCELLED", ToolCallOutcome.CANCELLED,
+                        "درخواست تأیید پیش از تصمیم کاربر لغو شد."))
+                }
+                throw cancelled
+            }
+            when (decision) {
+                ToolApprovalDecision.APPROVED ->
+                    audit.append(event(request, descriptor.risk, "APPROVED", ToolCallOutcome.APPROVED))
+                ToolApprovalDecision.DENIED -> {
+                    audit.append(event(request, descriptor.risk, "DENIED", ToolCallOutcome.DENIED))
+                    return ToolExecutionResult(request.requestId, descriptor.id, ToolCallOutcome.DENIED,
+                        error = "کاربر اجرای این ابزار را رد کرد.")
+                }
+                ToolApprovalDecision.CANCELLED -> {
+                    audit.append(event(request, descriptor.risk, "CANCELLED", ToolCallOutcome.CANCELLED))
+                    return ToolExecutionResult(request.requestId, descriptor.id, ToolCallOutcome.CANCELLED,
+                        error = "درخواست اجرای ابزار لغو شد.")
+                }
+            }
+        } else {
+            audit.append(event(request, descriptor.risk, "READ_ONLY", ToolCallOutcome.APPROVED))
+        }
+
+        audit.append(event(request, descriptor.risk, "EXECUTING", ToolCallOutcome.EXECUTING))
         return try {
             val output = tool.execute(request.arguments)
             require(output.length <= MAX_OUTPUT_CHARS) { "خروجی ابزار از حد مجاز بیشتر است." }
-            audit.append(ToolAuditEntry(
-                request.requestId, request.projectId, request.conversationId, descriptor.id,
-                descriptor.risk, if (needsApproval) "APPROVED" else "READ_ONLY",
-                ToolCallOutcome.SUCCEEDED, System.currentTimeMillis()
-            ))
+            audit.append(event(request, descriptor.risk, "SUCCEEDED", ToolCallOutcome.SUCCEEDED))
             ToolExecutionResult(request.requestId, descriptor.id, ToolCallOutcome.SUCCEEDED, output)
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                audit.append(event(request, descriptor.risk, "CANCELLED", ToolCallOutcome.CANCELLED,
+                    "اجرای ابزار لغو شد."))
+            }
+            throw cancelled
         } catch (error: Exception) {
-            audit.append(ToolAuditEntry(
-                request.requestId, request.projectId, request.conversationId, descriptor.id,
-                descriptor.risk, if (needsApproval) "APPROVED" else "READ_ONLY",
-                ToolCallOutcome.FAILED, System.currentTimeMillis(),
-                error.message?.take(500) ?: "اجرای ابزار ناموفق بود."
-            ))
-            ToolExecutionResult(request.requestId, descriptor.id, ToolCallOutcome.FAILED,
-                error = error.message?.take(500) ?: "اجرای ابزار ناموفق بود.")
+            val message = error.message?.take(500) ?: "اجرای ابزار ناموفق بود."
+            audit.append(event(request, descriptor.risk, "FAILED", ToolCallOutcome.FAILED, message))
+            ToolExecutionResult(request.requestId, descriptor.id, ToolCallOutcome.FAILED, error = message)
         }
     }
+
+    private fun validateRequest(request: ToolCallRequest) {
+        require(request.requestId.matches(Regex("[A-Za-z0-9_.:-]{1,100}")))
+        require(request.projectId.matches(Regex("[A-Za-z0-9_-]{1,80}")))
+        require(request.conversationId.matches(Regex("[A-Za-z0-9_.:-]{1,100}")))
+        require(request.toolId.matches(Regex("[A-Za-z0-9_.-]{1,128}")))
+        require(request.arguments.size <= MAX_ARGUMENTS)
+        require(request.arguments.all { (key, value) ->
+            key.matches(Regex("[A-Za-z0-9_.-]{1,80}") ) && value.length <= MAX_ARGUMENT_VALUE
+        })
+        require(request.arguments.entries.sumOf { it.key.length + it.value.length } <= MAX_ARGUMENT_TOTAL)
+    }
+
+    private fun event(
+        request: ToolCallRequest,
+        risk: RiskLevel,
+        decision: String,
+        outcome: ToolCallOutcome,
+        error: String? = null,
+    ) = ToolAuditEntry(
+        request.requestId, request.projectId, request.conversationId, request.toolId,
+        risk, decision, outcome, System.currentTimeMillis(), error
+    )
 
     companion object {
         private const val MAX_ARGUMENTS = 32
