@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -149,15 +150,23 @@ private fun TesltecApp(activity: ComponentActivity) {
                     Text("آزمایشی", color = Cyan, fontSize = 12.sp)
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     assistantProfiles.forEach { profile ->
                         FilterChip(
                             selected = assistantId.value == profile.id,
                             onClick = { assistantId.value = profile.id; currentConversation.value = null; messages.clear() },
-                            label = { Text(profile.title) }
+                            label = { Text(profile.title, maxLines = 1) }
                         )
                     }
-                    Text("مدیریت", color = Cyan, modifier = Modifier.clickable { showAssistantManager.value = !showAssistantManager.value })
+                    FilterChip(
+                        selected = showAssistantManager.value,
+                        onClick = { showAssistantManager.value = !showAssistantManager.value },
+                        label = { Text("مدیریت دستیارها", maxLines = 1) }
+                    )
                 }
                 if (showAssistantManager.value) {
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
@@ -203,7 +212,11 @@ private fun TesltecApp(activity: ComponentActivity) {
                             Text(if (showSettings.value) "تنظیمات" else "بستن", color = Cyan, modifier = Modifier.clickable { showSettings.value = !showSettings.value })
                         }
                         if (showSettings.value) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 listOf(ProviderKind.OPENAI, ProviderKind.ANTHROPIC, ProviderKind.GEMINI, ProviderKind.OPENAI_COMPATIBLE).forEach { kind ->
                                     FilterChip(
                                         selected = provider.value == kind,
@@ -221,11 +234,35 @@ private fun TesltecApp(activity: ComponentActivity) {
                                             model.value = preferences.getString("model_${kind.name}", model.value) ?: model.value
                                             preferences.edit().putString("provider", kind.name).putString("model", model.value).apply()
                                         },
-                                        label = { Text(kind.name.lowercase().replaceFirstChar { it.uppercase() }) }
+                                        label = {
+                                            Text(
+                                                when (kind) {
+                                                    ProviderKind.OPENAI -> "OpenAI"
+                                                    ProviderKind.ANTHROPIC -> "Anthropic"
+                                                    ProviderKind.GEMINI -> "Gemini"
+                                                    ProviderKind.OPENAI_COMPATIBLE -> "OpenAI سازگار"
+                                                },
+                                                maxLines = 1
+                                            )
+                                        }
                                     )
                                 }
                             }
-                            Text(listOf(ProviderKind.OPENAI, ProviderKind.ANTHROPIC, ProviderKind.GEMINI, ProviderKind.OPENAI_COMPATIBLE).joinToString("  •  ") { kind -> "${kind.name.lowercase()}: ${providerStatusManager.statusFor(kind).message}" }, color = Color(0xFF9FB3C2), fontSize = 10.sp)
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                listOf(ProviderKind.OPENAI, ProviderKind.ANTHROPIC, ProviderKind.GEMINI, ProviderKind.OPENAI_COMPATIBLE).forEach { kind ->
+                                    val providerState = providerStatusManager.statusFor(kind)
+                                    Text(
+                                        "${kind.name.lowercase()}: ${providerState.message}",
+                                        color = Color(0xFF9FB3C2),
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.fillMaxWidth(0.47f)
+                                    )
+                                }
+                            }
                             OutlinedTextField(
                                 value = model.value,
                                 onValueChange = { model.value = it },
