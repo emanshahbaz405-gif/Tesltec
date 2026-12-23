@@ -55,13 +55,19 @@ class EncryptedProjectMemoryStore(context: Context) :
     fun save(record: MemoryRecord) {
         validate(record)
         val now = System.currentTimeMillis()
-        val existingCreatedAt = readableDatabase.query(
-            "memories", arrayOf("created_at"), "id = ? AND " +
-                if (record.projectId == null) "project_id IS NULL" else "project_id = ?",
-            if (record.projectId == null) arrayOf(record.id) else arrayOf(record.id, record.projectId),
+        val existing = readableDatabase.query(
+            "memories", arrayOf("project_id", "created_at"), "id = ?", arrayOf(record.id),
             null, null, null, "1"
-        ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
-        val createdAt = record.createdAt.takeIf { it > 0L } ?: existingCreatedAt ?: now
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) null else {
+                val existingProject = if (cursor.isNull(0)) null else cursor.getString(0)
+                require(existingProject == record.projectId) {
+                    "شناسه این یادداشت متعلق به پروژه دیگری است و قابل جایگزینی نیست."
+                }
+                cursor.getLong(1)
+            }
+        }
+        val createdAt = record.createdAt.takeIf { it > 0L } ?: existing ?: now
         val aad = associatedData(record.id, record.projectId, record.category, record.sensitivity)
         val encrypted = encrypt(record.content.toByteArray(Charsets.UTF_8), aad)
         val values = ContentValues().apply {
