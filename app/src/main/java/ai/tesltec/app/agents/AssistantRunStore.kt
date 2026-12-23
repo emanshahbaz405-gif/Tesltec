@@ -101,6 +101,21 @@ class AssistantRunStore(context: Context) :
         }, "id = ? AND status = ?", arrayOf(id, AssistantRunStatus.RUNNING.name))
     }
 
+    /** Marks RUNNING rows left by a previous process as interrupted; safe to call at startup. */
+    @Synchronized
+    fun recoverInterruptedRuns(): Int {
+        return writableDatabase.update(
+            "assistant_runs",
+            ContentValues().apply {
+                put("finished_at", System.currentTimeMillis())
+                put("status", AssistantRunStatus.FAILED.name)
+                put("error", "اجرای نیمه‌تمام پس از بسته‌شدن یا توقف فرایند بازیابی شد.")
+            },
+            "status = ?",
+            arrayOf(AssistantRunStatus.RUNNING.name)
+        )
+    }
+
     @Synchronized
     fun listProject(projectId: String, limit: Int = 50): List<AssistantRunRecord> {
         validateId(projectId, 80)
