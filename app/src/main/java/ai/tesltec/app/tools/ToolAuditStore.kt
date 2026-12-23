@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import ai.tesltec.core.security.RiskLevel
 import ai.tesltec.tools.ToolAuditEntry
 import ai.tesltec.tools.ToolAuditSink
+import ai.tesltec.tools.ToolRequestClaimStore
 import ai.tesltec.tools.ToolCallOutcome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,7 +27,7 @@ data class StoredToolAudit(
 /** Append-only audit metadata. Tool arguments and secret values are deliberately never stored. */
 class ToolAuditStore(context: Context) : SQLiteOpenHelper(
     context.applicationContext, DB_NAME, null, DB_VERSION
-), ToolAuditSink {
+), ToolAuditSink, ToolRequestClaimStore {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tool_audit (
@@ -43,16 +44,28 @@ class ToolAuditStore(context: Context) : SQLiteOpenHelper(
             )""".trimIndent()
         )
         db.execSQL("CREATE INDEX tool_audit_project_time ON tool_audit(project_id, occurred_at DESC)")
+        db.execSQL("CREATE TABLE tool_request_claims (request_id TEXT PRIMARY KEY NOT NULL, claimed_at INTEGER NOT NULL)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        error("مهاجرت گزارش حسابرسی ابزارها باید صریح باشد.")
+        if (oldVersion < 2) db.execSQL("CREATE TABLE tool_request_claims (request_id TEXT PRIMARY KEY NOT NULL, claimed_at INTEGER NOT NULL)")
+    }
+
+    override suspend fun claimRequest(requestId: String): Boolean {
+        validate(requestId, 100)
+        return withContext(Dispatchers.IO) {
+            val values = ContentValues().apply {
+                put("request_id", requestId)
+                put("claimed_at", System.currentTimeMillis())
+            }
+            writableDatabase.insertWithOnConflict("tool_request_claims", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+        }
     }
 
     override suspend fun append(entry: ToolAuditEntry) {
         validate(entry.requestId, 100); validate(entry.projectId, 80)
         validate(entry.conversationId, 100); validate(entry.toolId, 128)
-        require(entry.decision in setOf("REQUESTED", "PENDING", "APPROVED", "DENIED", "CANCELLED", "EXECUTING", "SUCCEEDED", "FAILED", "READ_ONLY", "INTERRUPTED"))
+        require(entry.decision in setOf("REQUESTED", "PENDING", "APPROVED", "DENIED", "CANCELLED", "EXECUTING", "SUCCEEDED", "FAILED", "READ_ONLY", "INTERRUPTED", "DUPLICATE"))
         withContext(Dispatchers.IO) {
             writableDatabase.insertOrThrow("tool_audit", null, ContentValues().apply {
                 put("request_id", entry.requestId); put("project_id", entry.projectId)
@@ -133,6 +146,6 @@ class ToolAuditStore(context: Context) : SQLiteOpenHelper(
 
     companion object {
         private const val DB_NAME = "tesltec_tool_audit.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
     }
 }
