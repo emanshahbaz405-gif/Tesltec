@@ -161,7 +161,8 @@ class EncryptedProjectMemoryStore(context: Context) :
         require(record.sensitivity in setOf("private", "sensitive", "normal")) { "سطح محرمانگی نامعتبر است." }
         require(record.priority in 1..5) { "اولویت حافظه باید بین ۱ تا ۵ باشد." }
         require(record.content.isNotBlank() && record.content.length <= MAX_CONTENT_CHARS) { "متن حافظه معتبر نیست." }
-        require(record.expiresAt == null || record.expiresAt > 0L) { "زمان انقضای حافظه نامعتبر است." }
+        val expiry = record.expiresAt
+        require(expiry == null || expiry > 0L) { "زمان انقضای حافظه نامعتبر است." }
     }
 
     private fun validateProjectId(projectId: String) {
