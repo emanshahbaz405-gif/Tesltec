@@ -1,80 +1,99 @@
 # Tesltec implementation status
 
-**Authoritative status — 2026-12-21 (after CI run 75)**
+**Authoritative status — 2026-12-23**
 
-This is the source of truth for delivery state. Source code alone is not acceptance; tests must execute and pass. CI does not replace physical-device validation.
+This status separates implementation from acceptance. Source code or a successful cloud build does not prove physical-device runtime behavior.
 
 ## Non-negotiable constraints
+
 - Work on existing `main`; no parallel branches.
-- Do not build or publish a new APK until the ordered product stages and release gates are complete.
+- Do not build or publish another APK until the ordered product stages and release gates are complete.
 - Do not activate Pi Bridge transport before physical ARM64 Android 13+ Runtime acceptance.
-- A zero-test result is failure of test coverage, never success.
-- Adapt Aether selectively for Tesltec's Android lifecycle, privacy, security and maintainability; preserve GPL-3.0 obligations and record adopted components.
+- A zero-test result, skipped test, compilation-only run or cancelled run is not acceptance.
+- Adapt Aether selectively for Tesltec's Android lifecycle, privacy, security and maintainability; preserve GPL-3.0 obligations and attribution.
 
-## Latest verified CI
-- Run 75: [Android validation](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/50800803880)
-- Commit: `c1ce57fee2120d764d39d029c35eb48f2bc42361`
-- Overall result: **FAILURE**.
-- Pinned Aether Pi Bridge test suite: **57 tests, 57 passed, 0 failed**. The earlier zero-test discovery defect is fixed in this run.
-- ARM64 Runtime payload verification and Pi Bridge bundle build: passed.
-- Kotlin compilation: passed.
-- Kotlin unit tests: 13 executed, 1 failed. Failure: `HttpModelProviderStreamingTest.cancellingRequestCancelsUnderlyingHttpCallPromptly`, with `IOException` from OkHttp `RetryAndFollowUpInterceptor`.
-- Therefore Cancellation is not accepted and aggregate CI is not green. Do not claim otherwise.
+## Latest recorded CI evidence
 
-## 1. Secure Android Runtime — implementation present, device acceptance pending
-Implemented: ARM64 ABI/hash verification for PRoot, loader, libtalloc and RootFS; bounded safe extraction; staging/backup promotion and recovery; linker64 launch from `ApplicationInfo.nativeLibraryDir`; Android/VPN DNS discovery; guest mounts and per-project workspace; Node.js bootstrap/check >=22.19.0.
+- Android validation run 95: [GitHub Actions](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51000707649)
+- Cloud-test artifact run 6: [GitHub Actions](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51000707582)
+- Both completed successfully on commit `1f38ce0fb72642dd134d20465b031977b027988e` on 2026-12-22.
+- These results predate the responsive UI commit currently on `main`; that commit is not yet validated.
+- Run 95 supersedes the older run-75 failure as the latest recorded aggregate validation. Do not describe the repository's latest recorded CI as red.
+- CI does not replace physical-device testing.
 
-Not accepted: physical-device PRoot launch, Alpine commands, Node version, restart reuse and interrupted-install recovery on ARM64 Android 13+. The user's prior installation and app launch do not prove Runtime execution.
+## 1. Multi-provider engine — implementation present; validation baseline green
 
-**Gate:** keep Pi Bridge transport inactive until all Runtime checks pass on the physical target device and evidence is recorded.
+Implemented: OpenAI, Anthropic, Gemini and OpenAI-compatible adapters; provider-specific SSE parsing; HTTPS endpoint/model validation; encrypted request-time key lookup; provider status UI; cancellation; partial-response marking; draft restoration and manual retry without duplicate prompt append.
 
-## 2. Multi-provider engine — IN PROGRESS; CI red
-Implemented: OpenAI, Anthropic, Gemini and OpenAI-compatible adapters; provider-specific SSE parsing; HTTPS endpoint and model validation; provider status UI; cancellation action; partial-response marking; draft restoration and manual retry without duplicate prompt append.
+The cancellation handler now maps cancellation-induced OkHttp I/O failure to structured coroutine cancellation. Run 95 completed successfully at the baseline commit above.
 
-Outstanding acceptance:
-1. Correct Cancellation so cancelling the coroutine promptly cancels the active OkHttp call and surfaces structured coroutine cancellation, not an uncaught transport IOException.
-2. Independent request/streaming contract tests for all four providers.
-3. Positive and negative tests for endpoint and model validation.
-4. Connect/read timeout, mid-stream disconnect, provider error, malformed JSON and non-SSE tests.
-5. Verify partial responses are not persisted as completed answers and manual retry does not duplicate user messages.
-6. Verify provider status transitions and status restoration when switching providers.
-7. Aggregate CI concludes `success`.
+Still required: validate the latest UI commit; retain provider-specific contract coverage; verify timeouts, malformed events, mid-stream disconnects, status restoration and retry behavior. See [MULTI_PROVIDER_ENGINE.md](MULTI_PROVIDER_ENGINE.md).
 
-## 3. Pi Bridge — upstream tests pass; runtime integration blocked
-Tesltec's Kotlin JSONL protocol parser exists and is unit tested. The pinned upstream Aether test file is now fetched and hash-verified during CI; run 75 executed 57 tests with 57 passes and no failures. This resolves the prior `1..0` zero-test condition for that run.
+## 2. Responsive Android interface — in progress
 
-CI provisioning/building the bridge bundle is not app activation. Do not implement process transport, handshake or chat integration until physical Runtime acceptance passes.
+The latest screenshot exposed provider chips and assistant selectors overflowing narrow screens. The current `main` change replaces those horizontal rows with wrapping Compose FlowRows and uses readable provider labels. It has not yet been compiled or validated.
 
-## 4. Secure API-key storage — foundation implemented
-Android Keystore AES-256-GCM encrypted storage exists. Remaining: complete credential management UI (mask, confirm, update, delete), clear error states and tests for corruption, key invalidation and provider isolation.
+Still required: review the complete navigation/layout at phone widths, ensure the chat composer remains reachable, and run the consolidated UI/build validation after the planned interface work is complete.
 
-## 5. Persistent project memory — storage foundation implemented
-Encrypted SQLite records and project scoping exist. Remaining: consent-aware extraction, summarization, retrieval policy, prompt integration, edit/delete controls, retention and privacy UX. Memory must not cross project boundaries implicitly.
+## 3. Secure API-key storage — encrypted foundation implemented
 
-## 6. Conversation history and assistant management — foundation implemented
-Encrypted message bodies, project-scoped conversation persistence and built-in/custom assistant profile storage exist. Remaining: assistant edit/delete UI, conversation deletion/export, schema migration strategy and memory integration.
+Android Keystore AES-256-GCM storage exists, with provider-specific keys and explicit save/delete operations.
 
-## 7. GitHub, documents and MCP — foundations implemented
-Read-only GitHub connector, guarded MCP JSON-RPC client and SAF TXT/Markdown import exist. Remaining: connector setup screens, secure token management, visible per-action approval UI, MCP streaming/session lifecycle, explicitly approved GitHub write operations and PDF/DOCX/XLSX/OCR ingestion.
+Still required: visible update/delete controls, confirmation and clear per-provider state, plus tests for corrupted ciphertext, Keystore invalidation and provider isolation. Never display or log stored key values.
 
-## 8. Specialist assistants and task management — storage foundation implemented
-Assistant profiles and project-scoped task state transitions exist. Remaining: task UI, progress/status reporting, tool orchestration and approval-gated execution.
+## 4. Project memory — encrypted storage implemented; AI integration pending
 
-## 9. Controlled Android actions — broker foundation implemented
-The broker allowlists HTTPS opening, bounded text sharing and clipboard actions behind an injected approval gate. Visible approval UI is not connected; actions must remain unavailable from user-facing flows until explicit confirmation/denial, audit logging and per-action tests are implemented. Accessibility, shell, root and background automation remain out of scope.
+Encrypted SQLite records, project scoping and authenticated encryption exist.
 
-## Ordered remaining roadmap
-1. Keep the run-75 evidence recorded; fix Cancellation without weakening the test and rerun CI.
-2. Complete provider-specific tests, endpoint/model validation and provider-status UI tests; make aggregate CI green.
-3. Complete API-key management UI and security tests.
-4. Complete project-memory extraction/retrieval, consent and privacy controls.
-5. Complete conversation lifecycle/migrations and assistant management UI.
-6. Complete GitHub/MCP/document setup, approval UX and supported document ingestion.
-7. Complete task management UI and permission-aware tool execution.
-8. Complete controlled Android action approval, denial and audit UX.
-9. Only after these stages are accepted, return to physical-device Runtime testing: PRoot, Alpine, Node >=22.19.0, restart and recovery.
-10. Only after Runtime acceptance, begin Pi Bridge transport and device tests.
-11. Only after product, security, CI and device gates pass, build one release-candidate APK and perform final installation/regression checks.
+Still required: consent-aware extraction, summarization, retrieval, prompt integration, edit/delete controls, retention policy and privacy UX. Memory must never cross project boundaries implicitly.
 
-## CI/release policy
-The current workflow runs unit tests and provisions pinned runtime/bridge assets; APK assembly and artifact publication are intentionally absent. Record the exact commit, run URL, conclusion, executed test count and failed tests for every acceptance decision. Compilation alone, skipped steps, cancelled runs and zero-test runs are not success.
+## 5. Conversations and specialist assistants — foundations implemented
+
+Encrypted message bodies, project-scoped conversation persistence, built-in profiles and custom profile storage exist. The app can create and select custom assistants.
+
+Still required: edit/delete UI for custom assistants, conversation deletion/export, database migration strategy and memory integration.
+
+## 6. Connectors and document ingestion — foundations implemented
+
+Read-only GitHub connector, guarded MCP JSON-RPC client and SAF TXT/Markdown import exist.
+
+Still required: connector setup, secure token management, MCP session/streaming lifecycle, explicitly approved write operations and richer PDF/DOCX/XLSX/OCR ingestion.
+
+## 7. Tasks and tool orchestration — storage/contracts implemented; user workflow pending
+
+Project-scoped task state transitions and permission-aware tool contracts exist.
+
+Still required: task UI, progress/status reporting, agent orchestration, tool selection and execution only after user approval.
+
+## 8. Android action approvals — broker foundation implemented
+
+The broker has a narrow allowlist for HTTPS opening, bounded text sharing and clipboard actions behind an approval gate.
+
+Still required: visible approve/deny UX, per-action explanation, audit history and tests. Do not expose shell, root, accessibility or background automation.
+
+## 9. Android Runtime — implementation present; physical-device acceptance pending
+
+ARM64 PRoot/Alpine provisioning, integrity checks, safe extraction, recovery, linker64 launch, Android/VPN DNS discovery and Node.js bootstrap/check (>=22.19.0) exist.
+
+Still unverified on the target POCO M4 Pro / Android 13 device: PRoot execution, Alpine commands, Node version, restart reuse and interrupted-install recovery. App installation or launch alone is not Runtime acceptance.
+
+## 10. Pi Bridge — bundle/protocol foundation present; activation blocked
+
+The Kotlin JSONL protocol parser and pinned upstream bundle/test integration exist. Do not implement or activate process transport, handshake or chat integration until physical Runtime acceptance is recorded.
+
+## Ordered completion plan
+
+1. Finish responsive UI and provider/credential management.
+2. Validate the provider engine and current UI together; require green aggregate CI.
+3. Finish specialist assistant lifecycle and project-memory consent, extraction, retrieval and controls.
+4. Finish conversation lifecycle and safe schema migrations.
+5. Finish GitHub/MCP/document setup and approval UX.
+6. Finish task UI, agent orchestration and approval-gated tool execution.
+7. Finish controlled Android action approve/deny and audit UX.
+8. Complete physical-device Runtime acceptance: PRoot, Alpine, Node >=22.19.0, restart and recovery.
+9. Only after Runtime acceptance, begin Pi Bridge transport and device tests.
+10. Only after product, security, CI and device gates pass, build one release-candidate APK and perform final installation/regression checks.
+
+## Release policy
+
+Record the exact commit, CI run URL, conclusion, executed test count and failed tests for every acceptance decision. Do not distribute an APK based solely on a successful cloud build.
