@@ -8,6 +8,8 @@ import ai.tesltec.core.security.RiskLevel
 import ai.tesltec.tools.ToolAuditEntry
 import ai.tesltec.tools.ToolAuditSink
 import ai.tesltec.tools.ToolCallOutcome
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class StoredToolAudit(
     val requestId: String,
@@ -47,18 +49,19 @@ class ToolAuditStore(context: Context) : SQLiteOpenHelper(
         error("مهاجرت گزارش حسابرسی ابزارها باید صریح باشد.")
     }
 
-    @Synchronized
     override suspend fun append(entry: ToolAuditEntry) {
         validate(entry.requestId, 100); validate(entry.projectId, 80)
         validate(entry.conversationId, 100); validate(entry.toolId, 128)
         require(entry.decision in setOf("READ_ONLY", "APPROVED", "DENIED"))
-        writableDatabase.insertOrThrow("tool_audit", null, ContentValues().apply {
-            put("request_id", entry.requestId); put("project_id", entry.projectId)
-            put("conversation_id", entry.conversationId); put("tool_id", entry.toolId)
-            put("risk", entry.risk.name); put("decision", entry.decision)
-            put("outcome", entry.outcome.name); put("occurred_at", entry.occurredAt)
-            entry.error?.take(500)?.let { put("error", it) } ?: putNull("error")
-        })
+        withContext(Dispatchers.IO) {
+            writableDatabase.insertOrThrow("tool_audit", null, ContentValues().apply {
+                put("request_id", entry.requestId); put("project_id", entry.projectId)
+                put("conversation_id", entry.conversationId); put("tool_id", entry.toolId)
+                put("risk", entry.risk.name); put("decision", entry.decision)
+                put("outcome", entry.outcome.name); put("occurred_at", entry.occurredAt)
+                entry.error?.take(500)?.let { put("error", it) } ?: putNull("error")
+            })
+        }
     }
 
     @Synchronized
