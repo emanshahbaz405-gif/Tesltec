@@ -14,11 +14,10 @@ This status separates implementation from acceptance. Source code or a successfu
 
 ## Latest recorded CI evidence
 
-- Android validation run 95: [GitHub Actions](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51000707649)
-- Cloud-test artifact run 6: [GitHub Actions](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51000707582)
-- Both completed successfully on commit `1f38ce0fb72642dd134d20465b031977b027988e` on 2026-12-22.
-- These results predate the current assistant-management, credential-controls and project-memory commits; the latest implementation still requires aggregate CI validation.
-- Run 95 supersedes the older run-75 failure as the latest recorded aggregate validation. Do not describe the repository's latest recorded CI as red.
+- Android validation run 102: [GitHub Actions](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51253715305)
+- Run 102 completed successfully on commit `1d55dd0ada6c154d9ccfc2ac838e1004bd4196fb` on 2026-12-23. Its unit-test and runtime-asset preparation steps passed.
+- Run 102 predates the subsequent memory schema/UI and coordinator changes. Those newer commits require a fresh aggregate CI run before acceptance.
+- The separate cloud-test artifact workflow remains deferred; no new APK is authorized.
 - CI does not replace physical-device testing.
 
 ## 1. Multi-provider engine — implementation present; validation baseline green
@@ -45,7 +44,7 @@ Implemented in the provider settings UI: masked key entry, replacement by saving
 
 Encrypted SQLite records, project scoping and authenticated encryption exist.
 
-Implemented in chat: project-scoped encrypted notes can be saved and deleted; memory injection is off by default and requires an explicit user toggle. Only manually saved notes from the active project are retrieved (latest eight, bounded to 12,000 characters) and passed as contextual data alongside the selected assistant prompt. Conversation auto-extraction is intentionally not enabled. Still required: edit controls, relevance ranking/summarization, retention policy, project picker integration and dedicated privacy tests. Memory must never cross project boundaries implicitly.
+Implemented: encrypted project-scoped notes support create, edit (same record ID), delete, priority ordering, optional expiry, expired-record cleanup and project-wide clear. Schema v1→v2 migration adds metadata without dropping stored payloads. Saving an ID already owned by another project is rejected. Consent is off by default and stored separately per selected workspace; the UI currently offers fixed workspaces (personal, IlianaLift and coding), not a full project registry. Chat retrieval uses only the active workspace, excludes sensitive records, orders by priority and bounds each note plus the total context. Conversation auto-extraction remains disabled. Still required: a real project registry, semantic relevance ranking/summarization, granular retention defaults, encrypted-store instrumentation tests, and stronger UI confirmation for destructive memory actions.
 
 ## 5. Conversations and specialist assistants — foundations implemented
 
@@ -59,11 +58,11 @@ Read-only GitHub connector, guarded MCP JSON-RPC client and SAF TXT/Markdown imp
 
 Still required: connector setup, secure token management, MCP session/streaming lifecycle, explicitly approved write operations and richer PDF/DOCX/XLSX/OCR ingestion.
 
-## 7. Tasks and tool orchestration — storage/contracts implemented; user workflow pending
+## 7. Tasks and tool orchestration — planning foundation added; model execution integration pending
 
-Project-scoped task state transitions and permission-aware tool contracts exist.
+Project-scoped task state transitions and permission-aware tool contracts exist. A deterministic specialist coordinator now routes requests by domain, creates ordered dependent work items, validates assistant identity on results, passes dependency outputs as bounded contextual data, and blocks every non-read-only tool action until explicit user approval.
 
-Still required: task UI, progress/status reporting, agent orchestration, tool selection and execution only after user approval.
+Still required: connect the coordinator to real provider calls and the chat lifecycle, display task progress and intermediate results, persist run/task state, implement tool registry/selection, and connect approved requests to actual tool executors. The current coordinator does not itself call models or execute tools.
 
 ## 8. Android action approvals — broker foundation implemented
 
@@ -83,9 +82,10 @@ The Kotlin JSONL protocol parser and pinned upstream bundle/test integration exi
 
 ## Ordered completion plan
 
-1. Complete final responsive UI review and add confirmation before credential deletion.
-2. Validate assistant CRUD, provider controls and memory prompt integration together; require green aggregate CI.
-3. Finish memory edit controls, retrieval relevance and privacy/retention policy.
+1. Complete final responsive UI review and confirm provider-key deletion.
+2. Validate assistant CRUD, provider controls, memory schema migration and workspace isolation together; require green aggregate CI.
+3. Finish memory registry integration, semantic relevance, privacy defaults and encrypted-store tests.
+4. Integrate the specialist coordinator into actual provider request execution, progress UI and approved tool execution.
 4. Finish conversation lifecycle and safe schema migrations.
 5. Finish GitHub/MCP/document setup and approval UX.
 6. Finish task UI, agent orchestration and approval-gated tool execution.
