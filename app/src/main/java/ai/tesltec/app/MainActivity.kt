@@ -1053,7 +1053,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         activeRunStepId = assistantRunStore.startStep(executionRunId!!, activeProjectId.value, activeConversationId, synthesisItem.id, generalProfile.id)
                                         refreshAssistantRunHistory()
                                         val synthesisContext = assistantCoordinator.contextFor(synthesisItem, plan, outputs)
-                                        val finalPrompt = listOf(ModelMessage("system", generalProfile.systemPrompt + memoryContext + "\n\nپاسخ نهایی را با تلفیق نتایج زیر تهیه کن؛ اختلاف‌ها و عدم‌قطعیت‌ها را حفظ کن." + synthesisContext)) +
+                                        val finalPrompt = listOf(ModelMessage("system", generalProfile.systemPrompt + memoryContext + assistantToolInstructions() + "\n\nپاسخ نهایی را با تلفیق نتایج زیر تهیه کن؛ اختلاف‌ها و عدم‌قطعیت‌ها را حفظ کن." + synthesisContext)) +
                                             prior.map { ModelMessage(it.role, it.content) }
                                         val finalAnswer = modelClient.stream(finalPrompt) { chunk ->
                                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
@@ -1061,15 +1061,33 @@ private fun TesltecApp(activity: ComponentActivity) {
                                                 if (index >= 0) messages[index] = messages[index].copy(content = messages[index].content + chunk)
                                             }
                                         }
-                                        assistantRunStore.finishStep(activeRunStepId!!, finalAnswer.content)
+                                        if (parseAssistantToolCall(finalAnswer.content) != null) {
+                                            kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                                                val index = messages.indexOfFirst { it.id == assistantMessageId }
+                                                if (index >= 0) messages[index] = messages[index].copy(content = "")
+                                            }
+                                        }
+                                        val resolvedFinal = resolveAssistantToolCall(
+                                            finalAnswer.content, toolRegistry, toolApprovalGate, toolAuditStore,
+                                            activeProjectId.value, activeConversationId, modelClient,
+                                            generalProfile.systemPrompt + memoryContext,
+                                            prior.map { ModelMessage(it.role, it.content) }
+                                        ) { chunk ->
+                                            kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                                                val index = messages.indexOfFirst { it.id == assistantMessageId }
+                                                if (index >= 0) messages[index] = messages[index].copy(content = messages[index].content + chunk)
+                                            }
+                                        }
+                                        refreshToolAudit()
+                                        assistantRunStore.finishStep(activeRunStepId!!, resolvedFinal)
                                         activeRunStepId = null
                                         refreshAssistantRunHistory()
-                                        finalAnswer.content
+                                        resolvedFinal
                                     } else {
                                         executionRunId = UUID.randomUUID().toString().replace("-", "")
                                         activeRunStepId = assistantRunStore.startStep(executionRunId!!, activeProjectId.value, activeConversationId, "direct", selectedProfile.id)
                                         refreshAssistantRunHistory()
-                                        val promptMessages = listOf(ModelMessage("system", selectedProfile.systemPrompt + memoryContext)) +
+                                        val promptMessages = listOf(ModelMessage("system", selectedProfile.systemPrompt + memoryContext + assistantToolInstructions())) +
                                             prior.map { ModelMessage(it.role, it.content) }
                                         val answer = modelClient.stream(promptMessages) { chunk ->
                                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
@@ -1077,10 +1095,28 @@ private fun TesltecApp(activity: ComponentActivity) {
                                                 if (index >= 0) messages[index] = messages[index].copy(content = messages[index].content + chunk)
                                             }
                                         }
-                                        assistantRunStore.finishStep(activeRunStepId!!, answer.content)
+                                        if (parseAssistantToolCall(answer.content) != null) {
+                                            kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                                                val index = messages.indexOfFirst { it.id == assistantMessageId }
+                                                if (index >= 0) messages[index] = messages[index].copy(content = "")
+                                            }
+                                        }
+                                        val resolvedAnswer = resolveAssistantToolCall(
+                                            answer.content, toolRegistry, toolApprovalGate, toolAuditStore,
+                                            activeProjectId.value, activeConversationId, modelClient,
+                                            selectedProfile.systemPrompt + memoryContext,
+                                            prior.map { ModelMessage(it.role, it.content) }
+                                        ) { chunk ->
+                                            kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                                                val index = messages.indexOfFirst { it.id == assistantMessageId }
+                                                if (index >= 0) messages[index] = messages[index].copy(content = messages[index].content + chunk)
+                                            }
+                                        }
+                                        refreshToolAudit()
+                                        assistantRunStore.finishStep(activeRunStepId!!, resolvedAnswer)
                                         activeRunStepId = null
                                         refreshAssistantRunHistory()
-                                        answer.content
+                                        resolvedAnswer
                                     }
                                     conversations.addMessage(activeConversationId, "assistant", answerContent)
                                     setProviderStatus("پاسخ دریافت شد.")
