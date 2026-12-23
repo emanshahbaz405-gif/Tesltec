@@ -130,8 +130,6 @@ class ToolRegistry {
                         error = "درخواست اجرای ابزار لغو شد.")
                 }
             }
-        } else {
-            audit.append(event(request, descriptor.risk, "READ_ONLY", ToolCallOutcome.APPROVED))
         }
 
         audit.append(event(request, descriptor.risk, "EXECUTING", ToolCallOutcome.EXECUTING))
