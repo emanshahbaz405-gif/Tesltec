@@ -2,29 +2,41 @@
 
 **The Eye of Sorrow Intelligence** — a Persian-first, Android-only personal AI assistant.
 
-Tesltec is an independent Android project that selectively adapts upstream Aether components where useful. The goal is not line-for-line copying: adopted components must be reviewed, isolated behind Tesltec-owned contracts, hardened for Android and improved for Tesltec's product, privacy and reliability requirements.
+Tesltec is an independent Android project that selectively adapts upstream Aether components where useful. Adopted components are reviewed and isolated behind Tesltec-owned contracts, with Android lifecycle, privacy, security and maintainability requirements. The project preserves the applicable GPL-3.0 obligations and attribution.
 
 ## Current implementation snapshot
 
-- Android: Kotlin, Jetpack Compose, minSdk 26, targetSdk 35.
-- Persian-first chat UI with built-in and custom assistant profiles.
-- OpenAI, Anthropic, Gemini and OpenAI-compatible HTTP adapters with SSE streaming and cancellation work.
-- HTTPS endpoint/model validation, bounded responses and Android Keystore AES-256-GCM encrypted API-key storage.
-- Encrypted project-scoped memory and conversation message bodies; automatic memory extraction/retrieval is not yet connected.
-- Project-scoped task storage and validated state transitions; task-management UI remains pending.
-- Read-only GitHub connector, guarded MCP JSON-RPC client and SAF TXT/Markdown importer foundations.
-- Narrow approval-gated Android action broker; visible approval UI is not connected.
-- ARM64 PRoot/Alpine runtime provisioning and host implementation exist. Physical-device execution of Alpine and Node.js remains unverified.
-- Pi Bridge protocol parsing exists in core. CI builds the pinned upstream bridge bundle and its upstream test suite passes; operational Pi Bridge transport is intentionally not enabled.
+- Android application built with Kotlin and Jetpack Compose; minSdk 26 and targetSdk 35.
+- Persian-first chat interface with built-in and custom assistant profiles.
+- OpenAI, Anthropic, Gemini and OpenAI-compatible provider adapters, SSE streaming and cancellation.
+- HTTPS endpoint/model validation and Android Keystore AES-256-GCM encrypted API-key storage.
+- Encrypted project-scoped memory with manual notes, edit/delete, priority/expiry metadata, workspace consent and bounded context injection into chat. Semantic relevance ranking and a full project registry remain planned.
+- Opt-in multi-assistant coordinator connected to actual provider calls, with ordered specialist steps and synthesis.
+- Encrypted assistant execution history with project/conversation/task/assistant identifiers and a history UI.
+- Tool Registry with project-bound execution, deny-by-default approval for write tools, a user approval gate and append-only audit history.
+- Currently registered tools: read-only GitHub current-user/repository lookup and project-memory list/save. Memory save requires explicit approval.
+- Read-only GitHub connector, guarded MCP JSON-RPC client and SAF TXT/Markdown import foundations. MCP and document ingestion adapters are not yet fully connected to the Tool Registry.
+- ARM64 PRoot/Alpine runtime provisioning, integrity checks and Node.js bootstrap (minimum 22.19.0) are implemented. Physical-device execution and recovery remain unverified.
+- Pi Bridge protocol parsing and pinned source preparation exist. Operational transport and chat integration remain blocked until Runtime is accepted on a real ARM64 Android device.
 
-This is an in-progress engineering project, not a release-ready APK. See [the authoritative implementation status](docs/IMPLEMENTATION_STATUS.md).
+This is an in-progress engineering project, not a release-ready APK. The authoritative status, evidence and ordered completion plan are in [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+
+## Current validation
+
+The latest recorded validation is [GitHub Actions run 164](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51286548598), on commit `bec8a7b6712eece047fd55ae2ae8577cf9c87468`.
+
+- Repository health check and pinned Aether ARM64 asset verification passed.
+- Aggregate `:core:testDebugUnitTest`, `:tools:testDebugUnitTest` and `:app:testDebugUnitTest` passed.
+- The selected Android instrumentation job did not run its tests because the x86_64 emulator failed to boot before timeout. This is an infrastructure failure, not a passing instrumentation result.
+- Physical ARM64 Runtime acceptance has not yet been performed.
+- APK packaging is intentionally omitted from routine CI. An APK will be built only when a specific real-device test requires it, and again for the final release candidate.
 
 ## Modules
 
 - `app`: Android application, Compose UI, local persistence, credentials, document import, runtime host and automation boundary.
 - `core`: agent/model contracts, HTTP model adapters, Pi JSONL protocol and connector clients.
-- `tools`: permission-aware tool contracts.
-- `docs`: architecture, security, extraction register and delivery status.
+- `tools`: permission-aware tool contracts, registry and tool adapters.
+- `docs`: architecture, security, extraction register and implementation status.
 
 ## Build prerequisites
 
@@ -38,16 +50,16 @@ For local development only:
 ./gradlew :app:assembleDebug
 ```
 
-APK assembly is deliberately excluded from the current CI validation workflow. Do not produce or distribute a new APK until the release gates in the implementation status are explicitly met.
+APK assembly is deliberately excluded from routine CI. Do not create an APK without a defined test scenario or release gate.
 
 ## Aether attribution and licensing
 
-Tesltec selectively adapts components and builds pinned runtime assets from [Aether](https://github.com/Zhou-Shilin/Aether), pinned in the build script to commit `734b4e8b3ce5e8bd40cfa8e548046270ea5832d9`. The project is GPL-3.0. Preserve LICENSE, THIRD_PARTY_NOTICES.md and the extraction register; comply with applicable source and notice obligations when distributing covered derivative components.
+Tesltec selectively adapts components and prepares pinned runtime assets from [Aether](https://github.com/Zhou-Shilin/Aether), pinned in the build script to commit `734b4e8b3ce5e8bd40cfa8e548046270ea5832d9`. The project is GPL-3.0. Preserve LICENSE, THIRD_PARTY_NOTICES.md and the extraction register; comply with applicable source and notice obligations when distributing covered derivative components.
 
-## Important boundaries
+## Product boundaries and next milestones
 
-- Physical ARM64 Android 13+ validation of PRoot, Alpine and Node.js is still a release gate.
-- Pi Bridge transport/handshake/request/cancellation integration is blocked until Runtime acceptance is complete.
-- The latest recorded aggregate Android validation (run 95) completed successfully on commit `1f38ce0fb72642dd134d20465b031977b027988e`; subsequent responsive UI edits still require validation. See the implementation status for current release gates.
-- GitHub/MCP setup screens, visible action approvals, richer document ingestion, task UI and automatic memory controls remain planned work.
 - Android is the only client in scope until its release criteria are met.
+- First priority: stabilize CI and validate encrypted history/audit persistence.
+- Next: complete memory quality, tool registry integrations, assistant orchestration and the Android UX.
+- Then: perform physical-device Runtime acceptance; only after that enable Pi Bridge transport.
+- Build a test APK only when real-device evidence is needed. Build the release APK after all product, security, CI and device gates pass.
