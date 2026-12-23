@@ -48,6 +48,6 @@ Tesltec selectively adapts components and builds pinned runtime assets from [Aet
 
 - Physical ARM64 Android 13+ validation of PRoot, Alpine and Node.js is still a release gate.
 - Pi Bridge transport/handshake/request/cancellation integration is blocked until Runtime acceptance is complete.
-- The latest recorded CI run (75) executed 57 upstream Pi Bridge tests successfully, but failed one Kotlin Cancellation test. See the status report for the exact run and current blockers.
+- The latest recorded aggregate Android validation (run 95) completed successfully on commit `1f38ce0fb72642dd134d20465b031977b027988e`; subsequent responsive UI edits still require validation. See the implementation status for current release gates.
 - GitHub/MCP setup screens, visible action approvals, richer document ingestion, task UI and automatic memory controls remain planned work.
 - Android is the only client in scope until its release criteria are met.
