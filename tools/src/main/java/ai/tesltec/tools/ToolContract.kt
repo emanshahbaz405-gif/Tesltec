@@ -111,6 +111,10 @@ class ToolRegistry {
                         "درخواست تأیید پیش از تصمیم کاربر لغو شد."))
                 }
                 throw cancelled
+            } catch (error: Exception) {
+                val message = error.message?.take(500) ?: "دریافت تصمیم تأیید ناموفق بود."
+                audit.append(event(request, descriptor.risk, "FAILED", ToolCallOutcome.FAILED, message))
+                return ToolExecutionResult(request.requestId, descriptor.id, ToolCallOutcome.FAILED, error = message)
             }
             when (decision) {
                 ToolApprovalDecision.APPROVED ->
