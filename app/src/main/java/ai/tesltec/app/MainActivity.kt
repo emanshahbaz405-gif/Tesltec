@@ -62,6 +62,11 @@ import ai.tesltec.core.model.ModelMessage
 import ai.tesltec.core.model.ProviderConfig
 import ai.tesltec.core.model.ProviderKind
 import ai.tesltec.core.memory.MemoryRecord
+import ai.tesltec.core.agents.AssistantCoordinator
+import ai.tesltec.core.agents.AssistantDescriptor
+import ai.tesltec.core.agents.AssistantDomain
+import ai.tesltec.core.agents.AgentOutput
+import ai.tesltec.core.agents.AgentWorkItem
 import kotlinx.coroutines.launch
 
 private val Navy = Color(0xFF071827)
@@ -96,6 +101,7 @@ private fun TesltecApp(activity: ComponentActivity) {
     val conversations = remember { ConversationStore(context) }
     val projectMemory = remember { EncryptedProjectMemoryStore(context) }
     val assistantStore = remember { AssistantProfileStore(context) }
+    val assistantCoordinator = remember { AssistantCoordinator() }
     val assistantProfiles = remember { mutableStateListOf<AssistantProfileRecord>().apply { addAll(assistantStore.list()) } }
     val scope = rememberCoroutineScope()
     val preferences = remember { context.getSharedPreferences("tesltec_chat_settings", 0) }
@@ -108,6 +114,7 @@ private fun TesltecApp(activity: ComponentActivity) {
     val apiKeyInput = remember { mutableStateOf("") }
     val confirmDeleteProviderKey = remember { mutableStateOf(false) }
     val assistantId = remember { mutableStateOf("general") }
+    val autoCoordinate = remember { mutableStateOf(preferences.getBoolean("auto_coordinate", false)) }
     val draft = remember { mutableStateOf("") }
     val busy = remember { mutableStateOf(false) }
     val activeRequest = remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -200,6 +207,14 @@ private fun TesltecApp(activity: ComponentActivity) {
                             label = { Text(profile.title, maxLines = 1) }
                         )
                     }
+                    FilterChip(
+                        selected = autoCoordinate.value,
+                        onClick = {
+                            autoCoordinate.value = !autoCoordinate.value
+                            preferences.edit().putBoolean("auto_coordinate", autoCoordinate.value).apply()
+                        },
+                        label = { Text(if (autoCoordinate.value) "هماهنگی خودکار: روشن" else "هماهنگی خودکار: خاموش", maxLines = 1) }
+                    )
                     FilterChip(
                         selected = showAssistantManager.value,
                         onClick = { showAssistantManager.value = !showAssistantManager.value },
