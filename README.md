@@ -10,7 +10,7 @@ Tesltec is an independent Android project that selectively adapts upstream Aethe
 - Persian-first chat interface with built-in and custom assistant profiles.
 - OpenAI, Anthropic, Gemini and OpenAI-compatible provider adapters, SSE streaming and cancellation.
 - HTTPS endpoint/model validation and Android Keystore AES-256-GCM encrypted API-key storage.
-- Encrypted project-scoped memory with manual notes, edit/delete, priority/expiry metadata, workspace consent and bounded context injection into chat. Semantic relevance ranking and a full project registry remain planned.
+- Encrypted project-scoped memory with manual notes, edit/delete, priority/expiry metadata, workspace consent and bounded context injection into chat. CI validates v1→v3 migration, encrypted-record preservation, project isolation, authenticated project binding and expiry cleanup. Semantic relevance ranking and a full project registry remain planned.
 - Opt-in multi-assistant coordinator connected to actual provider calls, with ordered specialist steps and synthesis.
 - Encrypted assistant execution history with project/conversation/task/assistant identifiers and a history UI.
 - Tool Registry with project-bound execution, deny-by-default approval for write tools, a user approval gate and append-only audit history.
@@ -23,12 +23,12 @@ This is an in-progress engineering project, not a release-ready APK. The authori
 
 ## Current validation
 
-The latest successful validation is [GitHub Actions run 168](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51302643941), on commit `98847115bea499b90d5dc03980c693f80bdc88ed` on `main`.
+The latest successful validation is [GitHub Actions run 173](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51306797309), on commit `e67e67ccc52a3c30b08a897efef2a1284e41f32d` on `main`.
 
 - Repository health check and pinned Aether ARM64 asset verification passed.
 - Aggregate `:core:testDebugUnitTest`, `:tools:testDebugUnitTest` and `:app:testDebugUnitTest` passed.
 - KVM access was enabled and verified on the GitHub-hosted runner; the API 36 x86_64 emulator booted successfully.
-- The selected `AssistantRunStoreInstrumentedTest` and `ToolAuditStoreInstrumentedTest` instrumentation classes ran; Gradle reported four tests finished and `BUILD SUCCESSFUL`.
+- The selected `EncryptedProjectMemoryStoreInstrumentedTest`, `AssistantRunStoreInstrumentedTest` and `ToolAuditStoreInstrumentedTest` instrumentation classes ran; Gradle reported eight tests finished and `BUILD SUCCESSFUL`. Memory coverage includes schema migration, encrypted data preservation, project isolation, authenticated project binding and expiry cleanup.
 - This validates the selected persistence, encryption and audit tests in the emulator. It does not validate ARM64 PRoot/Alpine/Node execution on a physical phone.
 - Physical ARM64 Runtime acceptance remains outstanding.
 - APK packaging is intentionally omitted from routine CI. Instrumentation builds temporary test APKs internally, but no release APK artifact is produced or published.
