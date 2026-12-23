@@ -50,6 +50,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.tesltec.app.agents.AssistantRunStore
+import ai.tesltec.app.agents.AssistantRunRecord
+import ai.tesltec.app.agents.AssistantRunStatus
 import ai.tesltec.app.assistants.AssistantProfileRecord
 import ai.tesltec.app.assistants.AssistantProfileStore
 import ai.tesltec.app.chat.ConversationStore
@@ -101,6 +104,7 @@ private fun TesltecApp(activity: ComponentActivity) {
     val conversations = remember { ConversationStore(context) }
     val projectMemory = remember { EncryptedProjectMemoryStore(context) }
     val assistantStore = remember { AssistantProfileStore(context) }
+    val assistantRunStore = remember { AssistantRunStore(context) }
     val assistantCoordinator = remember { AssistantCoordinator() }
     val assistantProfiles = remember { mutableStateListOf<AssistantProfileRecord>().apply { addAll(assistantStore.list()) } }
     val scope = rememberCoroutineScope()
@@ -150,13 +154,20 @@ private fun TesltecApp(activity: ComponentActivity) {
     val showMemoryManager = remember { mutableStateOf(false) }
     val projectMemories = remember { mutableStateListOf<MemoryRecord>().apply { addAll(runCatching { projectMemory.listProject(activeProjectId.value, 20) }.getOrDefault(emptyList())) } }
     val editingAssistantId = remember { mutableStateOf<String?>(null) }
+    val showRunHistory = remember { mutableStateOf(false) }
+    val assistantRunHistory = remember { mutableStateListOf<AssistantRunRecord>() }
 
     fun refreshHistory() {
         history.clear()
         history.addAll(conversations.listConversations(activeProjectId.value))
     }
 
-    LaunchedEffect(Unit) { refreshHistory() }
+    fun refreshAssistantRunHistory() {
+        assistantRunHistory.clear()
+        assistantRunHistory.addAll(assistantRunStore.listProject(activeProjectId.value, 40))
+    }
+
+    LaunchedEffect(Unit) { refreshHistory(); refreshAssistantRunHistory() }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Surface(modifier = Modifier.fillMaxSize(), color = Navy) {
@@ -220,6 +231,11 @@ private fun TesltecApp(activity: ComponentActivity) {
                         selected = showAssistantManager.value,
                         onClick = { showAssistantManager.value = !showAssistantManager.value },
                         label = { Text("مدیریت دستیارها", maxLines = 1) }
+                    )
+                    FilterChip(
+                        selected = showRunHistory.value,
+                        onClick = { showRunHistory.value = !showRunHistory.value; if (showRunHistory.value) refreshAssistantRunHistory() },
+                        label = { Text("تاریخچه اجرا", maxLines = 1) }
                     )
                 }
                 if (showAssistantManager.value) {
@@ -550,7 +566,67 @@ private fun TesltecApp(activity: ComponentActivity) {
                 }
 
                 if (currentConversation.value == null && messages.isEmpty()) {
-                    LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (showRunHistory.value) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("تاریخچه اجرای دستیارها", color = Cyan, fontWeight = FontWeight.SemiBold)
+                                Text("${assistantRunHistory.size} مرحله", color = Color.LightGray, fontSize = 11.sp)
+                            }
+                            if (assistantRunHistory.isEmpty()) {
+                                Text("هنوز اجرایی برای این پروژه ثبت نشده است.", color = Color.LightGray, fontSize = 12.sp)
+                            } else {
+                                assistantRunHistory.take(12).forEach { run ->
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            "${run.assistantId} • ${run.taskId}",
+                                            color = Color(0xFFF2F7FA),
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 12.sp
+                                        )
+                                        Text(
+                                            when (run.status) {
+                                                AssistantRunStatus.RUNNING -> "در حال اجرا"
+                                                AssistantRunStatus.SUCCEEDED -> "موفق"
+                                                AssistantRunStatus.FAILED -> "ناموفق"
+                                                AssistantRunStatus.CANCELLED -> "لغوشده"
+                                            },
+                                            color = when (run.status) {
+                                                AssistantRunStatus.SUCCEEDED -> Color(0xFF69D391)
+                                                AssistantRunStatus.FAILED, AssistantRunStatus.CANCELLED -> Color(0xFFFFB36B)
+                                                AssistantRunStatus.RUNNING -> Cyan
+                                            },
+                                            fontSize = 11.sp
+                                        )
+                                        Text(
+                                            (run.output ?: run.error ?: "خروجی هنوز ثبت نشده است.").take(260),
+                                            color = Color.LightGray,
+                                            fontSize = 11.sp
+                                        )
+                                        Text("گفت‌وگو: ${run.conversationId}  |  اجرا: ${run.runId.take(8)}",
+                                            color = Color(0xFF8FA7B7), fontSize = 10.sp)
+                                    }
+                                    Divider(color = Color(0xFF294456))
+                                }
+                            }
+                            Button(onClick = { refreshAssistantRunHistory() }, modifier = Modifier.fillMaxWidth()) {
+                                Text("به‌روزرسانی تاریخچه")
+                            }
+                        }
+                    }
+                }
+
+                LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(history, key = { it.id }) { item ->
                             Card(
                                 modifier = Modifier.fillMaxWidth().clickable {
@@ -620,6 +696,8 @@ private fun TesltecApp(activity: ComponentActivity) {
                             draft.value = ""
                             val requestJob = scope.launch {
                                 var assistantMessageId: String? = null
+                                var activeRunStepId: String? = null
+                                var executionRunId: String? = null
                                 try {
                                     val activeConversationId = currentConversation.value
                                         ?: conversations.createConversation(text.take(70), assistantId.value, activeProjectId.value)
@@ -659,18 +737,26 @@ private fun TesltecApp(activity: ComponentActivity) {
                                             })
                                         }.sortedBy { if (it.id == selectedProfile.id) 0 else 1 }
                                         val plan = assistantCoordinator.plan(activeProjectId.value, text, descriptors)
+                                        executionRunId = UUID.randomUUID().toString().replace("-", "")
                                         var outputs = emptyList<AgentOutput>()
                                         plan.workItems.forEach { item ->
                                             val specialist = assistantProfiles.first { it.id == item.assistantId }
                                             setProviderStatus("هماهنگ‌کننده: دستیار ${specialist.title} در حال انجام بخش ${item.domain.name.lowercase()} است.")
+                                            activeRunStepId = assistantRunStore.startStep(executionRunId!!, activeProjectId.value, activeConversationId, item.id, specialist.id)
+                                            refreshAssistantRunHistory()
                                             val handoff = assistantCoordinator.contextFor(item, plan, outputs)
                                             val taskPrompt = listOf(ModelMessage("system", specialist.systemPrompt + memoryContext + "\n\nوظیفه تخصصی:\n" + item.objective + handoff)) +
                                                 prior.map { ModelMessage(it.role, it.content) }
                                             val taskResult = modelClient.stream(taskPrompt) { }
                                             outputs = assistantCoordinator.recordOutput(plan, outputs, item.id, specialist.id, taskResult.content)
+                                            assistantRunStore.finishStep(activeRunStepId!!, taskResult.content)
+                                            activeRunStepId = null
+                                            refreshAssistantRunHistory()
                                         }
                                         val generalProfile = assistantProfiles.firstOrNull { it.id == "general" } ?: selectedProfile
                                         val synthesisItem = AgentWorkItem("synthesis", generalProfile.id, AssistantDomain.GENERAL, "جمع‌بندی خروجی دستیارهای تخصصی", plan.workItems.map { it.id })
+                                        activeRunStepId = assistantRunStore.startStep(executionRunId!!, activeProjectId.value, activeConversationId, synthesisItem.id, generalProfile.id)
+                                        refreshAssistantRunHistory()
                                         val synthesisContext = assistantCoordinator.contextFor(synthesisItem, plan, outputs)
                                         val finalPrompt = listOf(ModelMessage("system", generalProfile.systemPrompt + memoryContext + "\n\nپاسخ نهایی را با تلفیق نتایج زیر تهیه کن؛ اختلاف‌ها و عدم‌قطعیت‌ها را حفظ کن." + synthesisContext)) +
                                             prior.map { ModelMessage(it.role, it.content) }
@@ -680,8 +766,14 @@ private fun TesltecApp(activity: ComponentActivity) {
                                                 if (index >= 0) messages[index] = messages[index].copy(content = messages[index].content + chunk)
                                             }
                                         }
+                                        assistantRunStore.finishStep(activeRunStepId!!, finalAnswer.content)
+                                        activeRunStepId = null
+                                        refreshAssistantRunHistory()
                                         finalAnswer.content
                                     } else {
+                                        executionRunId = UUID.randomUUID().toString().replace("-", "")
+                                        activeRunStepId = assistantRunStore.startStep(executionRunId!!, activeProjectId.value, activeConversationId, "direct", selectedProfile.id)
+                                        refreshAssistantRunHistory()
                                         val promptMessages = listOf(ModelMessage("system", selectedProfile.systemPrompt + memoryContext)) +
                                             prior.map { ModelMessage(it.role, it.content) }
                                         val answer = modelClient.stream(promptMessages) { chunk ->
@@ -690,12 +782,18 @@ private fun TesltecApp(activity: ComponentActivity) {
                                                 if (index >= 0) messages[index] = messages[index].copy(content = messages[index].content + chunk)
                                             }
                                         }
+                                        assistantRunStore.finishStep(activeRunStepId!!, answer.content)
+                                        activeRunStepId = null
+                                        refreshAssistantRunHistory()
                                         answer.content
                                     }
                                     conversations.addMessage(activeConversationId, "assistant", answerContent)
                                     setProviderStatus("پاسخ دریافت شد.")
                                     refreshHistory()
                                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    activeRunStepId?.let { assistantRunStore.failStep(it, AssistantRunStatus.CANCELLED, "درخواست توسط کاربر لغو شد.") }
+                                    activeRunStepId = null
+                                    refreshAssistantRunHistory()
                                     draft.value = text
                                     setProviderStatus("درخواست لغو شد؛ متن پیام برای تلاش مجدد حفظ شد.")
                                     assistantMessageId?.let { id ->
@@ -708,6 +806,9 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     }
                                     throw cancelled
                                 } catch (error: Exception) {
+                                    activeRunStepId?.let { assistantRunStore.failStep(it, AssistantRunStatus.FAILED, error.message ?: "اجرای دستیار ناموفق بود.") }
+                                    activeRunStepId = null
+                                    refreshAssistantRunHistory()
                                     draft.value = text
                                     setProviderStatus(when (error) {
                                         is SocketTimeoutException -> "مهلت پاسخ تمام شد؛ اتصال را بررسی و دوباره تلاش کن."
