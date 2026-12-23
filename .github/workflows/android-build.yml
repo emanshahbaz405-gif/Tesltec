@@ -17,7 +17,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -56,4 +56,15 @@ jobs:
         run: bash .github/scripts/prepare-aether-runtime.sh
 
       - name: Run aggregate unit tests (APK packaging deferred)
-        run: ./gradlew --no-daemon :core:testDebugUnitTest :app:testDebugUnitTest
+        run: ./gradlew --no-daemon :core:testDebugUnitTest :tools:testDebugUnitTest :app:testDebugUnitTest
+
+      - name: Run Android history, encryption and audit instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
+          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
