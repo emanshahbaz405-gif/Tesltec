@@ -16,10 +16,12 @@ class AssistantRunStoreInstrumentedTest {
 
     @Before fun cleanDatabase() {
         context.deleteDatabase("tesltec_assistant_runs.db")
+        context.deleteDatabase("tesltec_tool_audit.db")
     }
 
     @After fun closeDatabase() {
         AssistantRunStore(context).close()
+        ToolAuditStore(context).close()
     }
 
     @Test fun encryptedOutputSurvivesStoreRecreationAndIsNotPlaintextInSqlite() {
@@ -51,14 +53,48 @@ class AssistantRunStoreInstrumentedTest {
         reopened.close()
     }
 
-    @Test fun staleRunningStepsAreRecoveredAsFailedAfterRestart() {
+    @Test fun staleRunningStepsAreRecoveredAsFailedAtProcessStartup() {
         val store = AssistantRunStore(context)
         store.startStep("run_2", "personal", "conversation_2", "task_2", "general")
-        assertEquals(1, store.recoverInterruptedRuns())
-        val recovered = store.listProject("personal").single()
+        store.close()
+        val report = TesltecStartupRecovery.recover(context)
+        assertEquals(1, report.assistantRunsRecovered)
+        val recovered = AssistantRunStore(context).listProject("personal").single()
         assertEquals(AssistantRunStatus.FAILED, recovered.status)
         assertEquals(null, recovered.output)
         assertFalse(recovered.error.isNullOrBlank())
         store.close()
+    }
+    @Test fun processStartupAlsoRecoversPendingToolRequests() {
+        val runStore = AssistantRunStore(context)
+        runStore.startStep("run_3", "ilianalift", "conversation_3", "task_3", "engineering")
+        runStore.close()
+
+        val auditStore = ToolAuditStore(context)
+        kotlinx.coroutines.runBlocking {
+            auditStore.append(
+                ai.tesltec.tools.ToolAuditEntry(
+                    requestId = "request_3",
+                    projectId = "ilianalift",
+                    conversationId = "conversation_3",
+                    toolId = "project_memory.save_note",
+                    risk = ai.tesltec.core.security.RiskLevel.REVERSIBLE_WRITE,
+                    decision = "PENDING",
+                    outcome = ai.tesltec.tools.ToolCallOutcome.APPROVAL_REQUESTED,
+                    occurredAt = System.currentTimeMillis()
+                )
+            )
+        }
+        auditStore.close()
+
+        val report = TesltecStartupRecovery.recover(context)
+        assertEquals(1, report.assistantRunsRecovered)
+        assertEquals(1, report.toolRequestsRecovered)
+
+        val recoveredRun = AssistantRunStore(context).listProject("ilianalift").single()
+        assertEquals(AssistantRunStatus.FAILED, recoveredRun.status)
+        val recoveredAudit = ToolAuditStore(context).listProject("ilianalift").single()
+        assertEquals(ai.tesltec.tools.ToolCallOutcome.CANCELLED, recoveredAudit.outcome)
+        assertEquals("INTERRUPTED", recoveredAudit.decision)
     }
 }
