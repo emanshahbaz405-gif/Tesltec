@@ -61,7 +61,7 @@ class AssistantRunStoreInstrumentedTest {
         val report = TesltecStartupRecovery.recover(context)
         assertEquals(1, report.assistantRunsRecovered)
         val recovered = AssistantRunStore(context).listProject("personal").single()
-        assertEquals(AssistantRunStatus.FAILED, recovered.status)
+        assertEquals(AssistantRunStatus.INTERRUPTED, recovered.status)
         assertEquals(null, recovered.output)
         assertFalse(recovered.error.isNullOrBlank())
     }
@@ -98,4 +98,27 @@ class AssistantRunStoreInstrumentedTest {
         assertEquals(ai.tesltec.tools.ToolCallOutcome.CANCELLED, recoveredAudit.outcome)
         assertEquals("INTERRUPTED", recoveredAudit.decision)
     }
+
+    @Test fun recoveryIsIdempotentAndDoesNotChangeCompletedOrOtherProjectRuns() {
+        val store = AssistantRunStore(context)
+        val interruptedPersonal = store.startStep("run_personal", "personal", "conversation_a", "task_a", "general")
+        val interruptedIliana = store.startStep("run_iliana", "IlianaLift", "conversation_b", "task_b", "engineering")
+        val completed = store.startStep("run_done", "personal", "conversation_c", "task_c", "general")
+        store.finishStep(completed, "completed output")
+
+        assertEquals(2, store.recoverInterruptedRuns())
+        assertEquals(0, store.recoverInterruptedRuns())
+
+        val personal = store.listProject("personal")
+        assertEquals(2, personal.size)
+        assertEquals(AssistantRunStatus.INTERRUPTED, personal.first { it.id == interruptedPersonal }.status)
+        assertEquals(AssistantRunStatus.SUCCEEDED, personal.first { it.id == completed }.status)
+        assertEquals("completed output", personal.first { it.id == completed }.output)
+
+        val iliana = store.listProject("IlianaLift")
+        assertEquals(1, iliana.size)
+        assertEquals(AssistantRunStatus.INTERRUPTED, iliana.single().status)
+        store.close()
+    }
+
 }
