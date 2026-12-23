@@ -23,13 +23,15 @@ This is an in-progress engineering project, not a release-ready APK. The authori
 
 ## Current validation
 
-The latest recorded validation is [GitHub Actions run 164](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51286548598), on commit `bec8a7b6712eece047fd55ae2ae8577cf9c87468`.
+The latest successful validation is [GitHub Actions run 168](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51302643941), on commit `98847115bea499b90d5dc03980c693f80bdc88ed` on `main`.
 
 - Repository health check and pinned Aether ARM64 asset verification passed.
 - Aggregate `:core:testDebugUnitTest`, `:tools:testDebugUnitTest` and `:app:testDebugUnitTest` passed.
-- The selected Android instrumentation job did not run its tests because the x86_64 emulator failed to boot before timeout. This is an infrastructure failure, not a passing instrumentation result.
-- Physical ARM64 Runtime acceptance has not yet been performed.
-- APK packaging is intentionally omitted from routine CI. An APK will be built only when a specific real-device test requires it, and again for the final release candidate.
+- KVM access was enabled and verified on the GitHub-hosted runner; the API 36 x86_64 emulator booted successfully.
+- The selected `AssistantRunStoreInstrumentedTest` and `ToolAuditStoreInstrumentedTest` instrumentation classes ran; Gradle reported four tests finished and `BUILD SUCCESSFUL`.
+- This validates the selected persistence, encryption and audit tests in the emulator. It does not validate ARM64 PRoot/Alpine/Node execution on a physical phone.
+- Physical ARM64 Runtime acceptance remains outstanding.
+- APK packaging is intentionally omitted from routine CI. Instrumentation builds temporary test APKs internally, but no release APK artifact is produced or published.
 
 ## Modules
 
