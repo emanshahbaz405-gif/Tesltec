@@ -9,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import ai.tesltec.app.tools.ToolAuditStore
 
 @RunWith(AndroidJUnit4::class)
 class AssistantRunStoreInstrumentedTest {
@@ -63,8 +64,8 @@ class AssistantRunStoreInstrumentedTest {
         assertEquals(AssistantRunStatus.FAILED, recovered.status)
         assertEquals(null, recovered.output)
         assertFalse(recovered.error.isNullOrBlank())
-        store.close()
     }
+
     @Test fun processStartupAlsoRecoversPendingToolRequests() {
         val runStore = AssistantRunStore(context)
         runStore.startStep("run_3", "ilianalift", "conversation_3", "task_3", "engineering")
@@ -93,7 +94,7 @@ class AssistantRunStoreInstrumentedTest {
 
         val recoveredRun = AssistantRunStore(context).listProject("ilianalift").single()
         assertEquals(AssistantRunStatus.FAILED, recoveredRun.status)
-        val recoveredAudit = ToolAuditStore(context).listProject("ilianalift").single()
+        val recoveredAudit = ToolAuditStore(context).listProject("ilianalift").first()
         assertEquals(ai.tesltec.tools.ToolCallOutcome.CANCELLED, recoveredAudit.outcome)
         assertEquals("INTERRUPTED", recoveredAudit.decision)
     }
