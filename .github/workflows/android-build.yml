@@ -77,4 +77,4 @@ jobs:
           disable-linux-hw-accel: false
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest
+          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest,ai.tesltec.app.memory.EncryptedProjectMemoryStoreInstrumentedTest
