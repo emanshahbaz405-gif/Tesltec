@@ -1,101 +1,185 @@
-# Tesltec implementation status
+# Tesltec — وضعیت اجرا و برنامه تکمیل
 
-**Authoritative status — 2026-12-23**
+**آخرین بازبینی:** 2026-12-23  
+**مخزن مرجع:** `emanshahbaz405-gif/Tesltec`  
+**شاخه مجاز توسعه:** `main`  
+**دامنه فعلی محصول:** Android فقط
 
-This status separates implementation from acceptance. Source code or a successful cloud build does not prove physical-device runtime behavior.
+این سند مرجع اصلی وضعیت پروژه است. «پیاده‌سازی شده»، «آزمون خودکار موفق» و «تأیید روی دستگاه واقعی» سه وضعیت متفاوت‌اند و نباید با یکدیگر اشتباه شوند.
 
-## Non-negotiable constraints
+## اصول اجرایی ثابت
 
-- Work on existing `main`; no parallel branches.
-- Do not build or publish another APK until the ordered product stages and release gates are complete.
-- Do not activate Pi Bridge transport before physical ARM64 Android 13+ Runtime acceptance.
-- A zero-test result, skipped test, compilation-only run or cancelled run is not acceptance.
-- Adapt Aether selectively for Tesltec's Android lifecycle, privacy, security and maintainability; preserve GPL-3.0 obligations and attribution.
+- تمام تغییرات روی مخزن موجود و شاخه `main` انجام می‌شود؛ شاخه یا مسیر موازی جدید ایجاد نمی‌کنیم.
+- اولویت با تکمیل قابلیت‌های موجود و اتصال واقعی آن‌هاست، نه افزودن قابلیت‌های پراکنده.
+- ساخت APK در CI روزمره انجام نمی‌شود. APK فقط وقتی ساخته می‌شود که آزمون واقعی روی گوشی برای رفع ابهام یا تأیید رفتار ضروری باشد؛ در پایان نیز برای نسخه انتشار ساخته خواهد شد.
+- اجرای موفق CI به‌تنهایی اثبات‌کننده عملکرد Runtime روی گوشی نیست.
+- آزمون‌های ARM64 Runtime نباید روی Emulator با معماری x86_64 به‌عنوان آزمون پذیرش اجرا شوند.
+- Pi Bridge تا زمان پذیرش واقعی Runtime روی دستگاه فعال نمی‌شود.
+- تغییرات اقتباس‌شده از Aether باید با رعایت مجوز GPL-3.0، اعلان‌ها و ثبت منشأ حفظ شوند.
 
-## Latest recorded CI evidence
+## خلاصه وضعیت فعلی
 
-- Android validation run 120: [GitHub Actions](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51260941072)
-- Run 120 completed successfully on commit `23b6b2c3790e6c5479f0eb8a30972a91ca082488` on 2026-12-23. The repository health check, pinned Runtime asset preparation and aggregate `:core:testDebugUnitTest` / `:app:testDebugUnitTest` tasks passed.
-- Run 120 validates the nullable-expiry smart-cast fix and the source state at that commit only. Assistant execution-history changes added in commits `20687e6`, `3711735` and `7f7476d` are newer and still require a fresh aggregate CI run.
-- The separate cloud-test artifact workflow remains deferred; no new APK is authorized.
-- CI does not replace physical-device testing.
+| حوزه | وضعیت |
+|---|---|
+| موتور چندارائه‌دهنده و استریم پاسخ | پیاده‌سازی شده؛ نیازمند اعتبارسنجی یکپارچه روی آخرین کد |
+| رابط اندروید و مدیریت دستیارها | پیاده‌سازی پایه موجود؛ بازبینی نهایی تجربه کاربری باقی است |
+| ذخیره امن کلیدها و تنظیمات ارائه‌دهنده | پیاده‌سازی شده؛ آزمون‌های امنیتی تکمیلی لازم است |
+| حافظه رمزنگاری‌شده پروژه | پیاده‌سازی و به جریان چت متصل شده؛ رتبه‌بندی معنایی و آزمون‌های تکمیلی باقی است |
+| هماهنگ‌کننده دستیارها | به اجرای واقعی درخواست‌های مدل متصل است؛ تاریخچه و بازیابی در حال تکمیل |
+| تاریخچه اجرای دستیارها | ذخیره‌سازی رمزنگاری‌شده و UI پیاده‌سازی شده؛ آزمون Emulator به علت بوت‌نشدن اجرا نشده |
+| Tool Registry | قراردادها، چند ابزار واقعی و مسیر تأیید متصل شده؛ گسترش اتصال‌ها باقی است |
+| ثبت رویداد و حسابرسی ابزارها | ذخیره append-only و بازیابی درخواست نیمه‌تمام پیاده‌سازی شده؛ اعتبارسنجی خودکار کامل لازم است |
+| اتصال MCP و پردازش اسناد به Registry | هنوز کامل نیست |
+| Runtime اندروید ARM64 | پیاده‌سازی موجود؛ پذیرش روی گوشی واقعی انجام نشده |
+| Pi Bridge | اجزای پروتکل و بسته‌بندی موجود؛ انتقال و اتصال عملیاتی عمداً مسدود است |
+| APK انتشار | ساخته نشده و فعلاً ضرورتی ندارد |
 
-## 1. Multi-provider engine — implementation present; validation baseline green
+## شواهد CI و وضعیت اعتبارسنجی
 
-Implemented: OpenAI, Anthropic, Gemini and OpenAI-compatible adapters; provider-specific SSE parsing; HTTPS endpoint/model validation; encrypted request-time key lookup; provider status UI; cancellation; partial-response marking; draft restoration and manual retry without duplicate prompt append.
+### آخرین اجرای معتبرِ قابل استناد برای کد فعلی
 
-The cancellation handler now maps cancellation-induced OkHttp I/O failure to structured coroutine cancellation. Run 95 completed successfully at the baseline commit above.
+- [اجرای GitHub Actions شماره 164](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51286548598)
+- Commit: `bec8a7b6712eece047fd55ae2ae8577cf9c87468`
+- بررسی سلامت مخزن: موفق
+- دریافت و بررسی صحت دارایی‌های ثابت Aether ARM64: موفق
+- اجرای تجمیعی آزمون‌های واحد `core`، `tools` و `app`: موفق؛ Gradle گزارش `BUILD SUCCESSFUL` داده است.
+- مرحله آزمون‌های Instrumentation مربوط به تاریخچه، رمزنگاری و حسابرسی: ناموفق پیش از اجرای آزمون‌ها، به دلیل آماده‌نشدن Emulator و پایان مهلت انتظار برای بوت. گزارش این اجرا خطای assertion یا شکست آزمون برنامه را نشان نمی‌دهد؛ بنابراین آزمون‌های Instrumentation را **نامعتبر/اجرا‌نشده** تلقی می‌کنیم، نه موفق.
+- این اجرا APK انتشار تولید نکرده است.
 
-Still required: validate the latest UI commit; retain provider-specific contract coverage; verify timeouts, malformed events, mid-stream disconnects, status restoration and retry behavior. See [MULTI_PROVIDER_ENGINE.md](MULTI_PROVIDER_ENGINE.md).
+### نتیجه عملی
 
-## 2. Responsive Android interface — in progress
+در حال حاضر آزمون‌های واحد روی commit فوق سبز هستند، اما آزمون‌های ماندگاری و رمزنگاری روی Emulator هنوز تأیید نشده‌اند. باید مشکل راه‌اندازی Emulator در CI را جداگانه حل کنیم و آزمون‌های منتخب را دوباره اجرا کنیم. آزمون‌های Runtime مخصوص ARM64 همچنان باید در مرحله پذیرش روی دستگاه ARM64 انجام شوند.
 
-The latest screenshot exposed provider chips and assistant selectors overflowing narrow screens. The current `main` changes replace those horizontal rows with wrapping Compose FlowRows and use readable provider labels. The complete updated UI has not yet been compiled or validated.
+## جزئیات قابلیت‌ها
 
-Still required: review the complete navigation/layout at phone widths, ensure the chat composer remains reachable, and run the consolidated UI/build validation after the planned interface work is complete.
+### 1. موتور مدل و ارائه‌دهنده‌ها
 
-## 3. Secure API-key storage — encrypted foundation implemented
+**موجود:** آداپتورهای OpenAI، Anthropic، Gemini و ارائه‌دهنده سازگار با OpenAI؛ دریافت SSE؛ لغو درخواست؛ مدیریت پاسخ ناقص؛ اعتبارسنجی شناسه مدل و endpoint سفارشی HTTPS؛ ذخیره رمزنگاری‌شده کلیدها؛ بازیابی پیش‌نویس و تلاش مجدد دستی.
 
-Android Keystore AES-256-GCM storage exists, with provider-specific keys and explicit save/delete operations.
+**باقی‌مانده:**
+- آزمون قرارداد هر ارائه‌دهنده روی آخرین commit.
+- آزمون timeout، SSE ناقص/نامعتبر، قطع شبکه و لغو در میانه پاسخ.
+- اطمینان از اینکه retry پیام کاربر را دوباره به تاریخچه اضافه نمی‌کند.
+- بررسی وضعیت‌های خطا و بازیابی رابط پس از قطع اتصال.
 
-Implemented in the provider settings UI: masked key entry, replacement by saving a new value, per-provider stored/not-stored status, explicit key deletion, model ID validation and HTTPS-only custom endpoint validation. Still required: confirmation before deletion, tests for corrupted ciphertext, Keystore invalidation and provider isolation. Never display or log stored key values.
+### 2. دستیارها و مدیریت ارائه‌دهنده‌ها
 
-## 4. Project memory — encrypted storage implemented; AI integration pending
+**موجود:** ساخت، ویرایش و حذف دستیار سفارشی؛ حفظ شناسه دستیار هنگام ویرایش؛ محافظت از دستیارهای داخلی؛ بازگشت دستیار فعال به حالت عمومی در صورت حذف دستیار سفارشی؛ ورودی کلید مخفی؛ نمایش وجود یا نبود کلید بدون افشای مقدار؛ حذف کلید با تأیید؛ اعتبارسنجی مدل و endpoint.
 
-Encrypted SQLite records, project scoping and authenticated encryption exist.
+**باقی‌مانده:** آزمون کامل چرخه CRUD، بررسی چیدمان در صفحه‌های کوچک، کنترل وضعیت انتخاب دستیار پس از ویرایش/حذف و آزمون خطاهای ذخیره تنظیمات.
 
-Implemented: encrypted project-scoped notes support create, edit (same record ID), delete, priority ordering, optional expiry, expired-record cleanup and project-wide clear. Schema v1→v2 migration adds metadata without dropping stored payloads. Saving an ID already owned by another project is rejected. Consent is off by default and stored separately per selected workspace; the UI currently offers fixed workspaces (personal, IlianaLift and coding), not a full project registry. Chat retrieval uses only the active workspace, excludes sensitive records, orders by priority and bounds each note plus the total context. Conversation auto-extraction remains disabled. The chat prompt uses only the selected workspace's records, excludes sensitive entries, orders by priority and bounds each note plus the total context. Still required: a real project registry, semantic relevance ranking/summarization, granular retention defaults, encrypted-store instrumentation tests and stronger per-record deletion confirmation.
+### 3. حافظه پروژه
 
-## 5. Conversations and specialist assistants — foundations implemented
+**موجود:** ذخیره SQLite رمزنگاری‌شده با AES-GCM؛ جداسازی داده‌ها بر اساس پروژه؛ یادداشت دستی؛ ویرایش با حفظ شناسه؛ حذف؛ اولویت و زمان انقضا؛ پاک‌سازی داده‌های منقضی؛ مهاجرت ساختار؛ رضایت جداگانه برای فضای کاری و خاموش بودن پیش‌فرض رضایت؛ عدم استخراج خودکار یادداشت از مکالمه؛ تزریق محدود یادداشت‌های مجاز به prompt فقط از فضای کاری فعال؛ حذف موارد حساس از متن زمینه.
 
-Encrypted message bodies, project-scoped conversation persistence, built-in profiles and custom profile storage exist. The app can create, select, edit and delete custom assistants; built-in profiles remain protected from deletion.
+**باقی‌مانده:**
+- اتصال فهرست فضاهای کاری به رجیستری واقعی پروژه‌ها به‌جای گزینه‌های ثابت فعلی.
+- رتبه‌بندی معنایی و انتخاب یادداشت مرتبط با درخواست، به‌جای اتکای صرف به اولویت و تازگی.
+- تعیین سیاست نگهداری و انقضا با پیش‌فرض روشن.
+- تکمیل آزمون‌های رمزنگاری، مهاجرت، جداسازی پروژه و بازیابی پس از بسته‌شدن برنامه.
+- بازبینی UX حذف و پاک‌سازی حافظه.
 
-Still required: conversation deletion/export, database migration strategy and dedicated assistant-store tests.
+### 4. هماهنگ‌کننده و تاریخچه اجرا
 
-## 6. Connectors and document ingestion — foundations implemented
+**موجود:** مسیریابی درخواست بر اساس حوزه؛ ساخت مراحل وابسته؛ اجرای ترتیبی فراخوانی‌های متخصص؛ انتقال خروجی محدودشده مرحله قبلی به مرحله وابسته؛ ترکیب پاسخ نهایی توسط دستیار عمومی؛ فعال‌سازی اختیاری هماهنگی؛ ثبت اجرای مستقیم، مراحل متخصص و مرحله ترکیب؛ وضعیت موفق/ناموفق/لغوشده؛ شناسه‌های اجرا، پروژه، مکالمه، وظیفه و دستیار؛ رمزنگاری خروجی مدل با کلید مستقل Android Keystore؛ نمایش تاریخچه فیلترشده بر اساس پروژه.
 
-Read-only GitHub connector, guarded MCP JSON-RPC client and SAF TXT/Markdown import exist.
+**باقی‌مانده:**
+- آزمون Instrumentation برای رمزنگاری خروجی و ماندگاری پس از بازسازی Store.
+- بازیابی اجراهای نیمه‌تمام پس از توقف فرایند.
+- نمایش روشن پیشرفت، مدت اجرا، خطا و امکان بازکردن جزئیات هر مرحله.
+- ذخیره زمینه و نتیجه مراحل به‌صورت محدود و امن.
+- جلوگیری از نمایش خروجی‌های قدیمی یا متعلق به پروژه دیگر.
 
-Still required: connector setup, secure token management, MCP session/streaming lifecycle, explicitly approved write operations and richer PDF/DOCX/XLSX/OCR ingestion.
+### 5. Tool Registry، تأیید و حسابرسی
 
-## 7. Tasks and tool orchestration — execution history added; tool execution integration pending
+**موجود:** قراردادهای ابزار، ثبت ابزار با شناسه یکتا، کنترل اندازه ورودی، کنترل تطابق شناسه پروژه، منع پیش‌فرض عملیات نوشتنی بدون تأیید، ثبت رویدادهای شروع/درخواست تأیید/تأیید یا رد/اجرا/نتیجه، ثبت append-only در SQLite، عدم ذخیره آرگومان‌ها و اسرار در گزارش، بازیابی درخواست‌های نیمه‌تمام پس از راه‌اندازی مجدد. پنل اجرای دستی و قالب درخواست ابزار از طرف مدل به Registry متصل‌اند. پنجره تأیید، رد و لغو کاربر به Gate متصل شده است.
 
-Project-scoped task state transitions and permission-aware tool contracts exist. The opt-in coordinator is connected to chat/provider requests: it routes multi-domain requests, runs specialist calls sequentially, passes bounded dependency results to later specialists, shows the active specialist in status, and asks the general assistant to synthesize the final answer. The core authorization gate denies every non-read-only tool request until explicit approval.
+**ابزارهای متصل فعلی:**
+- GitHub: خواندن کاربر جاری و جست‌وجوی مخزن (فقط خواندنی).
+- حافظه پروژه: فهرست یادداشت‌ها (خواندنی) و ذخیره یادداشت (نوشتن با تأیید صریح).
 
-Implemented after run 120 (not yet CI-validated): project-scoped assistant step history in a dedicated SQLite store, with run/conversation/task/assistant IDs, start/finish timestamps, status, bounded error text and AES-GCM encrypted model output using a dedicated Android Keystore key. The opt-in coordinator records specialist and synthesis steps, marks success/failure/cancellation, and exposes a project-filtered history panel in the Android UI.
-Still required: instrumented persistence/encryption/migration tests, robust recovery of stale RUNNING records after process death, a real tool registry and selection UI, and explicit approval wired to actual tool executors with an audit trail. No agent currently executes external tools autonomously.
+**باقی‌مانده:**
+- آزمون کامل ترتیب رویدادها، رد/لغو، خطای Gate، قطع فرایند و جلوگیری از اجرای دوباره.
+- تکمیل UX نمایش ریسک، دلیل مجوز، نتیجه و سابقه حسابرسی.
+- اتصال تدریجی MCP و ابزارهای پردازش اسناد از طریق adapterهای محدود و ثبت‌شده.
+- هر ابزار جدید باید قرارداد ورودی، سطح خطر، محدودیت پروژه و آزمون اختصاصی داشته باشد.
+- ابزارهای نوشتنی و دارای اثر بیرونی باید تا زمان تأیید روشن کاربر مسدود بمانند.
 
-## 8. Android action approvals — broker foundation implemented
+### 6. اتصال‌ها و اسناد
 
-The broker has a narrow allowlist for HTTPS opening, bounded text sharing and clipboard actions behind an approval gate.
+**موجود:** پایه اتصال GitHub فقط‌خواندنی، کلاینت MCP JSON-RPC محافظت‌شده و ورود TXT/Markdown از طریق SAF.
 
-Still required: visible approve/deny UX, per-action explanation, audit history and tests. Do not expose shell, root, accessibility or background automation.
+**باقی‌مانده:** رابط تنظیم اتصال‌ها، مدیریت امن توکن، چرخه نشست و استریم MCP، اتصال adapterها به Registry، پردازش PDF/DOCX/XLSX و OCR در صورت نیاز محصول، و تعریف مجوز برای هر عملیات.
 
-## 9. Android Runtime — implementation present; physical-device acceptance pending
+### 7. رابط اندروید و چرخه مکالمه
 
-ARM64 PRoot/Alpine provisioning, integrity checks, safe extraction, recovery, linker64 launch, Android/VPN DNS discovery and Node.js bootstrap/check (>=22.19.0) exist.
+**موجود:** رابط Compose فارسی، دستیارهای داخلی و سفارشی، پنل حافظه، هماهنگ‌کننده، تاریخچه اجرا، پنل ابزار و تأیید عملیات.
 
-Still unverified on the target POCO M4 Pro / Android 13 device: PRoot execution, Alpine commands, Node version, restart reuse and interrupted-install recovery. App installation or launch alone is not Runtime acceptance.
+**باقی‌مانده:** بازبینی یکپارچه مسیرهای اصلی، نمایش درست در عرض‌های کم، دسترس‌پذیری کنترل‌ها، مدیریت خطا و بارگذاری، چرخه حذف/بایگانی/خروجی مکالمه و آزمون مهاجرت پایگاه داده مکالمات.
 
-## 10. Pi Bridge — bundle/protocol foundation present; activation blocked
+### 8. Android Runtime و Pi Bridge
 
-The Kotlin JSONL protocol parser and pinned upstream bundle/test integration exist. Do not implement or activate process transport, handshake or chat integration until physical Runtime acceptance is recorded.
+**موجود در Runtime:** آماده‌سازی Alpine ARM64 و PRoot؛ بررسی ABI و hash؛ استخراج امن و جلوگیری از path traversal؛ نصب مرحله‌ای و بازیابی؛ اجرای linker64؛ دریافت DNS از شبکه فعال اندروید/VPN؛ کنترل Node.js حداقل نسخه 22.19.0.
 
-## Ordered completion plan
+**هنوز تأیید نشده روی گوشی POCO M4 Pro / Android 13:** اجرای PRoot، فرمان‌های Alpine، نسخه Node، استفاده مجدد پس از restart و بازیابی نصب نیمه‌تمام.
 
-1. Complete final responsive UI review and confirm provider-key deletion.
-2. Validate assistant CRUD, provider controls, memory schema migration and workspace isolation together; require green aggregate CI.
-3. Finish memory registry integration, semantic relevance, privacy defaults and encrypted-store tests.
-4. Validate assistant execution-history storage/UI, add persistence/encryption tests and stale-run recovery.
-5. Build the Tool Registry and connect existing read-only GitHub, MCP and document capabilities through constrained adapters.
-6. Add per-action explicit approval, deny-by-default write execution and an append-only audit trail.
-7. Finish conversation lifecycle and safe schema migrations.
-8. Finish connector setup and richer document ingestion.
-9. Finish controlled Android action approve/deny and audit UX.
-10. Complete physical-device Runtime acceptance: PRoot, Alpine, Node >=22.19.0, restart and recovery.
-11. Only after Runtime acceptance, begin Pi Bridge transport and device tests.
-12. Only after product, security, CI and device gates pass, build one release-candidate APK and perform final installation/regression checks.
+**Pi Bridge:** تجزیه‌گر JSONL و بسته‌بندی منبع ثابت وجود دارد؛ اما transport، handshake، چرخه درخواست/لغو و اتصال به چت تا پذیرش Runtime فعال نمی‌شود.
 
-## Release policy
+## برنامه اجرایی مرحله‌بندی‌شده
 
-Record the exact commit, CI run URL, conclusion, executed test count and failed tests for every acceptance decision. Do not distribute an APK based solely on a successful cloud build.
+### مرحله A — تثبیت CI و اعتبارسنجی تغییرات فعلی
+1. اصلاح راه‌اندازی و readiness Emulator در workflow.
+2. حفظ فیلتر آزمون‌های منتخب تاریخچه/حسابرسی؛ اجرای آزمون‌های Runtime فقط روی دستگاه ARM64.
+3. اجرای مجدد آزمون‌های واحد و Instrumentation و ثبت نتیجه دقیق.
+4. رفع هر خطای واقعی کد که آزمون‌ها آشکار کنند.
+
+**معیار خروج:** CI سبز شامل unit tests و آزمون‌های Instrumentation منتخب؛ عدم ادعای پذیرش Runtime.
+
+### مرحله B — تکمیل حافظه و تاریخچه
+1. آزمون‌های ماندگاری، رمزنگاری، مهاجرت و جداسازی پروژه.
+2. بازیابی امن اجراها و درخواست‌های نیمه‌تمام.
+3. بهبود انتخاب یادداشت‌های مرتبط و UX حافظه/تاریخچه.
+
+**معیار خروج:** آزمون خودکار پایدار و نبود نشت بین پروژه‌ها.
+
+### مرحله C — تکمیل Registry و یکپارچه‌سازی‌ها
+1. تکمیل UX و آزمون Gate و audit.
+2. اتصال adapterهای MCP و اسناد به Registry، یک قابلیت در هر مرحله.
+3. تعریف سیاست خطا، timeout، محدودیت ورودی/خروجی و مجوز برای هر ابزار.
+4. آزمون رد، لغو، خطا، بازیابی و اجرای موفق.
+
+**معیار خروج:** تمام عملیات از مسیر Registry عبور کنند و هیچ عملیات نوشتنی بدون تأیید اجرا نشود.
+
+### مرحله D — تکمیل دستیارها و تجربه کاربری
+1. تثبیت جریان چنددستیار و نمایش پیشرفت مراحل.
+2. تکمیل چرخه مکالمه و تنظیمات اتصال‌ها.
+3. بازبینی یکپارچه رابط در اندازه‌های مختلف و مدیریت خطا.
+
+**معیار خروج:** جریان کامل از پیام کاربر تا پاسخ نهایی و ابزارهای مجاز قابل ردیابی باشد.
+
+### مرحله E — پذیرش Runtime روی گوشی
+1. فقط پس از آماده‌شدن CI و رسیدن به نقطه نیاز واقعی، یک APK آزمایشی ساخته شود.
+2. نصب و بررسی PRoot، Alpine، Node.js، restart و recovery روی گوشی ARM64.
+3. ثبت نسخه APK، commit، hash، نتیجه و شواهد هر آزمون.
+4. اگر نقصی یافت شد، ابتدا اصلاح کد و آزمون خودکار؛ APK بعدی فقط در صورت نیاز واقعی.
+
+**معیار خروج:** پذیرش مستند Runtime روی دستگاه واقعی.
+
+### مرحله F — Pi Bridge و انتشار
+1. پس از پذیرش Runtime، transport و handshake و اتصال درخواست/لغو Pi Bridge پیاده‌سازی شود.
+2. آزمون یکپارچه روی گوشی واقعی انجام شود.
+3. بازبینی امنیت، حریم خصوصی، مجوزها، مجوز GPL و اعلان‌های شخص ثالث.
+4. ساخت APK انتشار و انجام آزمون نصب/ارتقا/بازگشت نهایی.
+
+**معیار خروج:** نسخه Android قابل انتشار با CI، آزمون دستگاه و مستندات کامل.
+
+## سیاست APK
+
+- برای تغییرات صرفاً منطقی، مستنداتی یا UI که با CI قابل ارزیابی‌اند، APK نسازیم.
+- برای قابلیت‌هایی که رفتارشان به Android، PRoot، شبکه دستگاه، مجوزها یا عملکرد واقعی وابسته است، APK آزمایشی بسازیم.
+- هر APK آزمایشی باید یک پرسش تستی مشخص داشته باشد؛ ساخت APK بدون سناریوی آزمون ممنوع است.
+- APK نهایی پس از عبور از تمام معیارهای انتشار ساخته شود.
+
+## ثبت تصمیم و شواهد
+
+برای هر مرحله، commit، لینک CI، نتیجه هر job، تعداد آزمون‌های اجراشده (در صورت ارائه گزارش)، آزمون‌های skip شده، خطاهای باقی‌مانده و تصمیم خروج ثبت شود. اگر آزمونی به علت زیرساخت اجرا نشد، آن را «اجرا نشده» ثبت می‌کنیم، نه «موفق».
