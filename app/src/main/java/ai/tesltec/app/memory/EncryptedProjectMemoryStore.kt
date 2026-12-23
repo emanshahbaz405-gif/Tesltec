@@ -79,7 +79,7 @@ class EncryptedProjectMemoryStore(context: Context) :
             put("created_at", createdAt)
             put("priority", record.priority)
             put("updated_at", now)
-            if (record.expiresAt == null) putNull("expires_at") else put("expires_at", record.expiresAt)
+            record.expiresAt?.let { put("expires_at", it) } ?: putNull("expires_at")
         }
         writableDatabase.insertWithOnConflict("memories", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
