@@ -134,6 +134,45 @@ TESLTEC_TOOL_CALL:{"tool_id":"project_memory.save_note","arguments":{"project_id
 از شناسه ابزارهای فهرست‌شده و فقط پارامترهای تعریف‌شده استفاده کن. هرگز ادعا نکن ابزاری اجرا شده مگر نتیجه آن را دریافت کرده باشی. پس از دریافت نتیجه ابزار، پاسخ نهایی عادی بده و ابزار دیگری درخواست نکن.
 """.trimIndent()
 
+private suspend fun resolveAssistantToolCall(
+    initialContent: String,
+    registry: ToolRegistry,
+    approvalGate: ToolApprovalGate,
+    audit: ToolAuditStore,
+    projectId: String,
+    conversationId: String,
+    modelClient: HttpModelProvider,
+    baseSystemPrompt: String,
+    priorMessages: List<ModelMessage>,
+    onChunk: suspend (String) -> Unit
+): String {
+    val call = parseAssistantToolCall(initialContent) ?: return initialContent
+    val request = ToolCallRequest(
+        requestId = UUID.randomUUID().toString().replace("-", ""),
+        projectId = projectId,
+        conversationId = conversationId,
+        toolId = call.toolId,
+        arguments = call.arguments
+    )
+    val result = registry.execute(request, approvalGate, audit)
+    val resultText = when (result.outcome) {
+        ToolCallOutcome.SUCCEEDED -> result.output.orEmpty()
+        ToolCallOutcome.DENIED -> "کاربر اجرای ابزار را رد کرد؛ هیچ تغییری اعمال نشد."
+        ToolCallOutcome.CANCELLED -> "درخواست اجرای ابزار لغو شد؛ هیچ تغییری اعمال نشد."
+        else -> "اجرای ابزار ناموفق بود: ${result.error ?: "خطای نامشخص"}"
+    }
+    val followUp = listOf(
+        ModelMessage(
+            "system",
+            baseSystemPrompt + "\n\nنتیجه ابزار در ادامه آمده است. فقط بر اساس همین نتیجه پاسخ نهایی بده؛ ابزار دیگری درخواست نکن و درباره عملیات ناموفق یا ردشده ادعای موفقیت نکن."
+        )
+    ) + priorMessages + listOf(
+        ModelMessage("assistant", "درخواست اجرای ابزار ${call.toolId} ثبت شد."),
+        ModelMessage("user", "نتیجه اجرای ابزار:\n$resultText\n\nاکنون پاسخ نهایی را ارائه کن.")
+    )
+    return modelClient.stream(followUp, onChunk).content
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
