@@ -147,6 +147,7 @@ private fun TesltecApp(activity: ComponentActivity) {
     val memoryPriority = remember { mutableStateOf(2) }
     val memoryRetentionDays = remember { mutableStateOf("0") }
     val confirmClearMemory = remember { mutableStateOf(false) }
+    val showMemoryManager = remember { mutableStateOf(false) }
     val projectMemories = remember { mutableStateListOf<MemoryRecord>().apply { addAll(runCatching { projectMemory.listProject(activeProjectId.value, 20) }.getOrDefault(emptyList())) } }
     val editingAssistantId = remember { mutableStateOf<String?>(null) }
 
@@ -470,6 +471,8 @@ private fun TesltecApp(activity: ComponentActivity) {
                             }, label = { Text(if (memoryEnabled.value) "فعال" else "غیرفعال") })
                         }
                         Text("فقط یادداشت‌هایی که خودت ذخیره می‌کنی استفاده می‌شوند؛ گفتگوها خودکار ذخیرهٔ حافظه نمی‌شوند.", color = Color(0xFF9FB3C2), fontSize = 10.sp)
+                        Text(if (showMemoryManager.value) "بستن مدیریت یادداشت‌ها" else "مدیریت یادداشت‌ها", color = Cyan, modifier = Modifier.clickable { showMemoryManager.value = !showMemoryManager.value })
+                        if (showMemoryManager.value) {
                         OutlinedTextField(value = memoryDraft.value, onValueChange = { memoryDraft.value = it }, modifier = Modifier.fillMaxWidth(), label = { Text("یادداشت این پروژه") }, minLines = 2, maxLines = 4)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             OutlinedTextField(value = memoryPriority.value.toString(), onValueChange = { value -> value.toIntOrNull()?.takeIf { it in 1..5 }?.let { memoryPriority.value = it } }, modifier = Modifier.weight(1f), label = { Text("اولویت ۱ تا ۵") }, singleLine = true)
@@ -507,7 +510,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     editingMemoryId.value = memory.id
                                     memoryDraft.value = memory.content
                                     memoryPriority.value = memory.priority
-                                    memoryRetentionDays.value = memory.expiresAt?.let { expiry -> (((expiry - System.currentTimeMillis()).coerceAtLeast(0L)) / 86_400_000L).toString() } ?: "0"
+                                    memoryRetentionDays.value = memory.expiresAt?.let { expiry -> (((expiry - System.currentTimeMillis()).coerceAtLeast(0L) + 86_399_999L) / 86_400_000L).toString() } ?: "0"
                                 })
                                 Text("حذف", color = Color(0xFFFFB36B), modifier = Modifier.clickable {
                                     runCatching { projectMemory.delete(memory.id, activeProjectId.value); projectMemories.removeAll { it.id == memory.id }; if (editingMemoryId.value == memory.id) { editingMemoryId.value = null; memoryDraft.value = "" } }
@@ -538,6 +541,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                             Text("این کار برگشت‌پذیر نیست و فقط حافظهٔ پروژهٔ فعال را پاک می‌کند.", color = Color(0xFFFFB36B), fontSize = 10.sp)
                             Text("انصراف", color = Cyan, modifier = Modifier.clickable { confirmClearMemory.value = false })
                         }
+                    }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
