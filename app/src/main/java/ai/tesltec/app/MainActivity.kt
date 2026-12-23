@@ -138,6 +138,7 @@ private fun TesltecApp(activity: ComponentActivity) {
     val editingMemoryId = remember { mutableStateOf<String?>(null) }
     val memoryPriority = remember { mutableStateOf(2) }
     val memoryRetentionDays = remember { mutableStateOf("0") }
+    val confirmClearMemory = remember { mutableStateOf(false) }
     val projectMemories = remember { mutableStateListOf<MemoryRecord>().apply { addAll(runCatching { projectMemory.listProject(activeProjectId.value, 20) }.getOrDefault(emptyList())) } }
     val editingAssistantId = remember { mutableStateOf<String?>(null) }
 
@@ -171,6 +172,11 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     activeProjectId.value = projectId
                                     preferences.edit().putString("active_project", projectId).apply()
                                     memoryEnabled.value = memoryPreferences.getBoolean("enabled_$projectId", false)
+                                    editingMemoryId.value = null
+                                    memoryDraft.value = ""
+                                    memoryPriority.value = 2
+                                    memoryRetentionDays.value = "0"
+                                    confirmClearMemory.value = false
                                     projectMemories.clear()
                                     projectMemories.addAll(runCatching { projectMemory.listProject(projectId, 20) }.getOrDefault(emptyList()))
                                     currentConversation.value = null
@@ -495,10 +501,18 @@ private fun TesltecApp(activity: ComponentActivity) {
                              .onFailure { setProviderStatus(it.message ?: "پاک‌سازی حافظه ناموفق بود.") }
                         }, modifier = Modifier.fillMaxWidth()) { Text("پاک‌سازی یادداشت‌های منقضی") }
                         Button(onClick = {
-                            runCatching { projectMemory.deleteProject(activeProjectId.value); projectMemories.clear(); editingMemoryId.value = null; memoryDraft.value = "" }
-                                .onSuccess { setProviderStatus("تمام یادداشت‌های این پروژه حذف شدند.") }
-                                .onFailure { setProviderStatus(it.message ?: "پاک‌سازی پروژه ناموفق بود.") }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("حذف تمام حافظهٔ این پروژه") }
+                            if (!confirmClearMemory.value) {
+                                confirmClearMemory.value = true
+                            } else {
+                                runCatching { projectMemory.deleteProject(activeProjectId.value); projectMemories.clear(); editingMemoryId.value = null; memoryDraft.value = ""; confirmClearMemory.value = false }
+                                    .onSuccess { setProviderStatus("تمام یادداشت‌های این پروژه حذف شدند.") }
+                                    .onFailure { setProviderStatus(it.message ?: "پاک‌سازی پروژه ناموفق بود.") }
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text(if (confirmClearMemory.value) "برای تأیید، دوباره بزن: حذف همهٔ یادداشت‌ها" else "حذف تمام حافظهٔ این پروژه") }
+                        if (confirmClearMemory.value) {
+                            Text("این کار برگشت‌پذیر نیست و فقط حافظهٔ پروژهٔ فعال را پاک می‌کند.", color = Color(0xFFFFB36B), fontSize = 10.sp)
+                            Text("انصراف", color = Cyan, modifier = Modifier.clickable { confirmClearMemory.value = false })
+                        }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
