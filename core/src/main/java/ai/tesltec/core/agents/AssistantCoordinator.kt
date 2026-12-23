@@ -61,16 +61,17 @@ class AssistantCoordinator {
             if (containsAny(normalized, RESEARCH_TERMS)) add(AssistantDomain.RESEARCH)
         }.distinct().ifEmpty { listOf(AssistantDomain.GENERAL) }
 
+        val workIds = domains.indices.map { index -> "work_${index + 1}_${UUID.randomUUID().toString().take(8)}" }
         val workItems = domains.mapIndexed { index, domain ->
             val assistant = assistants.firstOrNull { it.domain == domain }
                 ?: assistants.firstOrNull { it.domain == AssistantDomain.GENERAL }
                 ?: assistants.first()
             AgentWorkItem(
-                id = "work_${index + 1}_${UUID.randomUUID().toString().take(8)}",
+                id = workIds[index],
                 assistantId = assistant.id,
                 domain = domain,
                 objective = objectiveFor(domain, request),
-                dependsOn = if (index == 0) emptyList() else emptyList()
+                dependsOn = if (index == 0) emptyList() else listOf(workIds[index - 1])
             )
         }
         return CoordinatorPlan(projectId, request.trim(), workItems)
