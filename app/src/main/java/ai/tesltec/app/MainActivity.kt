@@ -366,6 +366,11 @@ private fun TesltecApp(activity: ComponentActivity) {
                         onClick = { showRunHistory.value = !showRunHistory.value; if (showRunHistory.value) refreshAssistantRunHistory() },
                         label = { Text("تاریخچه اجرا", maxLines = 1) }
                     )
+                    FilterChip(
+                        selected = showTools.value,
+                        onClick = { showTools.value = !showTools.value; if (showTools.value) refreshToolAudit() },
+                        label = { Text("ابزارها و حسابرسی", maxLines = 1) }
+                    )
                 }
                 if (showAssistantManager.value) {
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
@@ -445,6 +450,93 @@ private fun TesltecApp(activity: ComponentActivity) {
                             }
                         }
                     }
+                }
+
+                if (showTools.value) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Registry ابزارها", color = Cyan, fontWeight = FontWeight.SemiBold)
+                            toolRegistry.list().forEach { descriptor ->
+                                Text(
+                                    "${descriptor.title} · ${descriptor.id} · " +
+                                        if (descriptor.risk == RiskLevel.READ_ONLY) "فقط‌خواندنی" else "نیازمند تأیید",
+                                    color = Color(0xFFB8C9D4), fontSize = 10.sp
+                                )
+                            }
+                            Divider(color = Color(0xFF315064))
+                            Text("آزمون دستی ابزارهای ثبت‌شده", fontWeight = FontWeight.Medium)
+                            OutlinedTextField(value = toolOwner.value, onValueChange = { toolOwner.value = it },
+                                modifier = Modifier.fillMaxWidth(), label = { Text("مالک مخزن GitHub") }, singleLine = true)
+                            OutlinedTextField(value = toolRepository.value, onValueChange = { toolRepository.value = it },
+                                modifier = Modifier.fillMaxWidth(), label = { Text("نام مخزن GitHub") }, singleLine = true)
+                            Button(onClick = { executeRegisteredTool("github.current_user", emptyMap()) },
+                                enabled = !busy.value && vault.hasKey("github"), modifier = Modifier.fillMaxWidth()) {
+                                Text("خواندن حساب GitHub")
+                            }
+                            Button(onClick = {
+                                executeRegisteredTool("github.repository.read", mapOf("owner" to toolOwner.value.trim(), "name" to toolRepository.value.trim()))
+                            }, enabled = !busy.value && vault.hasKey("github") && toolOwner.value.isNotBlank() && toolRepository.value.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth()) { Text("خواندن مخزن GitHub") }
+                            if (!vault.hasKey("github")) {
+                                Text("برای ابزارهای GitHub ابتدا توکن را در بخش تنظیمات ابزارها ذخیره کن.", color = Color(0xFFFFB36B), fontSize = 10.sp)
+                            }
+                            Button(onClick = { executeRegisteredTool("project_memory.list", mapOf("project_id" to activeProjectId.value)) },
+                                enabled = !busy.value, modifier = Modifier.fillMaxWidth()) { Text("خواندن یادداشت‌های پروژه") }
+                            OutlinedTextField(value = toolNote.value, onValueChange = { toolNote.value = it },
+                                modifier = Modifier.fillMaxWidth(), label = { Text("متن یادداشت برای ذخیره") }, minLines = 2, maxLines = 4)
+                            Button(onClick = {
+                                executeRegisteredTool("project_memory.save_note", mapOf("project_id" to activeProjectId.value, "content" to toolNote.value.trim()))
+                            }, enabled = !busy.value && toolNote.value.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                                Text("ذخیره یادداشت (با تأیید)")
+                            }
+                            if (toolResult.value.isNotBlank()) {
+                                Text(toolResult.value, color = Color(0xFFB8C9D4), fontSize = 11.sp)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                Text("گزارش حسابرسی", color = Cyan, fontWeight = FontWeight.Medium)
+                                Text("به‌روزرسانی", color = Cyan, modifier = Modifier.clickable { refreshToolAudit() })
+                            }
+                            toolAuditHistory.take(15).forEach { event ->
+                                Text(
+                                    "${event.outcome.name} · ${event.toolId} · ${event.decision}" +
+                                        (event.error?.let { " · $it" } ?: ""),
+                                    color = Color(0xFF9FB3C2), fontSize = 9.sp
+                                )
+                            }
+                        }
+                    }
+                }
+                pendingToolApproval.value?.let { pending ->
+                    AlertDialog(
+                        onDismissRequest = { pending.decision.complete(ToolApprovalDecision.CANCELLED) },
+                        title = { Text("تأیید اجرای ابزار") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(pending.descriptor.title, fontWeight = FontWeight.SemiBold)
+                                Text("شناسه: ${pending.descriptor.id}", fontSize = 10.sp)
+                                Text("سطح خطر: ${pending.descriptor.risk.name}", fontSize = 10.sp)
+                                Text("پروژه: ${pending.request.projectId}", fontSize = 10.sp)
+                                Text("گفتگو: ${pending.request.conversationId}", fontSize = 10.sp)
+                                Text("درخواست: ${pending.request.requestId}", fontSize = 10.sp)
+                                Text("پارامترها:", fontWeight = FontWeight.Medium)
+                                pending.request.arguments.forEach { (key, value) ->
+                                    val safeValue = if (key.contains(Regex("(?i)(token|secret|password|api.?key)"))) "••••••" else value.take(400)
+                                    Text("$key = $safeValue", fontSize = 10.sp)
+                                }
+                                Text("با تأیید، این عملیات واقعاً اجرا می‌شود. رد یا بستن پنجره اجرای آن را متوقف می‌کند.",
+                                    color = Color(0xFFFFB36B), fontSize = 10.sp)
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { pending.decision.complete(ToolApprovalDecision.APPROVED) }) { Text("تأیید و اجرا") }
+                        },
+                        dismissButton = {
+                            Row {
+                                TextButton(onClick = { pending.decision.complete(ToolApprovalDecision.DENIED) }) { Text("رد") }
+                                TextButton(onClick = { pending.decision.complete(ToolApprovalDecision.CANCELLED) }) { Text("انصراف") }
+                            }
+                        }
+                    )
                 }
 
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
