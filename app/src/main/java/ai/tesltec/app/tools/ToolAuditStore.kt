@@ -52,7 +52,7 @@ class ToolAuditStore(context: Context) : SQLiteOpenHelper(
     override suspend fun append(entry: ToolAuditEntry) {
         validate(entry.requestId, 100); validate(entry.projectId, 80)
         validate(entry.conversationId, 100); validate(entry.toolId, 128)
-        require(entry.decision in setOf("READ_ONLY", "APPROVED", "DENIED"))
+        require(entry.decision in setOf("REQUESTED", "PENDING", "APPROVED", "DENIED", "CANCELLED", "EXECUTING", "SUCCEEDED", "FAILED", "READ_ONLY"))
         withContext(Dispatchers.IO) {
             writableDatabase.insertOrThrow("tool_audit", null, ContentValues().apply {
                 put("request_id", entry.requestId); put("project_id", entry.projectId)
