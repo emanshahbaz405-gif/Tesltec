@@ -47,7 +47,11 @@ class EncryptedProjectMemoryStore(context: Context) :
             db.execSQL("CREATE INDEX IF NOT EXISTS memories_expiry ON memories(expires_at)")
         }
         if (oldVersion < 3) {
-            // Reserved for the next explicit, non-destructive schema migration.
+            // Supports project-scoped expiry filtering without rewriting encrypted payloads.
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS memories_project_expiry_priority " +
+                    "ON memories(project_id, expires_at, priority, updated_at DESC)"
+            )
         }
     }
 
@@ -209,7 +213,7 @@ class EncryptedProjectMemoryStore(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "tesltec_memory.db"
-        private const val DATABASE_VERSION = 2
+        private const val DATABASE_VERSION = 3
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "tesltec.memory.payload.v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
