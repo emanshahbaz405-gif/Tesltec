@@ -19,6 +19,27 @@ class ToolAuditStoreInstrumentedTest {
         context.deleteDatabase("tesltec_tool_audit.db")
     }
 
+    @Test fun pendingApprovalIsClosedAsInterruptedAfterRestart() = runBlocking {
+        val store = ToolAuditStore(context)
+        store.append(
+            ToolAuditEntry("request_pending", "personal", "conversation_3", "project_memory.save_note",
+                RiskLevel.REVERSIBLE_WRITE, "REQUESTED", ToolCallOutcome.STARTED, 2_000L)
+        )
+        store.append(
+            ToolAuditEntry("request_pending", "personal", "conversation_3", "project_memory.save_note",
+                RiskLevel.REVERSIBLE_WRITE, "PENDING", ToolCallOutcome.APPROVAL_REQUESTED, 2_001L)
+        )
+        store.close()
+
+        val reopened = ToolAuditStore(context)
+        assertEquals(1, reopened.recoverInterruptedRequests())
+        val latest = reopened.listProject("personal", 20).maxBy { it.occurredAt }
+        assertEquals("INTERRUPTED", latest.decision)
+        assertEquals(ToolCallOutcome.CANCELLED, latest.outcome)
+        assertEquals(0, reopened.recoverInterruptedRequests())
+        reopened.close()
+    }
+
     @Test fun auditLifecycleEventsPersistAcrossStoreRecreation() = runBlocking {
         val store = ToolAuditStore(context)
         val events = listOf(
