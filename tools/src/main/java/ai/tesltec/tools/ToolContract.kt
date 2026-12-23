@@ -22,7 +22,7 @@ data class ToolCallRequest(
     val arguments: Map<String, String>,
 )
 
-enum class ToolCallOutcome { SUCCEEDED, FAILED, DENIED }
+enum class ToolCallOutcome { STARTED, SUCCEEDED, FAILED, DENIED }
 
 data class ToolExecutionResult(
     val requestId: String,
@@ -101,6 +101,11 @@ class ToolRegistry {
                 error = "کاربر اجرای این ابزار را تأیید نکرد.")
         }
 
+        audit.append(ToolAuditEntry(
+            request.requestId, request.projectId, request.conversationId, descriptor.id,
+            descriptor.risk, if (needsApproval) "APPROVED" else "READ_ONLY",
+            ToolCallOutcome.STARTED, System.currentTimeMillis()
+        ))
         return try {
             val output = tool.execute(request.arguments)
             require(output.length <= MAX_OUTPUT_CHARS) { "خروجی ابزار از حد مجاز بیشتر است." }
