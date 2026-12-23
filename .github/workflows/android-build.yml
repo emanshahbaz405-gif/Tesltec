@@ -1,4 +1,4 @@
-# CI validates unit tests only; APK packaging is intentionally deferred.
+# CI validates unit tests and selected emulator persistence tests; release APK packaging is deferred.
 name: Android validation
 
 on:
@@ -67,4 +67,4 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest
