@@ -11,4 +11,5 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 
-dependencies { implementation(project(":core")); implementation("androidx.core:core-ktx:1.17.0") }
+dependencies { implementation(project(":core")); implementation("androidx.core:core-ktx:1.17.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2") }
