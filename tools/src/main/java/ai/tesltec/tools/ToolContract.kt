@@ -29,7 +29,7 @@ enum class ToolApprovalDecision { APPROVED, DENIED, CANCELLED }
 
 enum class ToolCallOutcome {
     STARTED, APPROVAL_REQUESTED, APPROVED, DENIED, EXECUTING,
-    SUCCEEDED, FAILED, CANCELLED
+    SUCCEEDED, FAILED, CANCELLED, DUPLICATE
 }
 
 data class ToolExecutionResult(
@@ -67,6 +67,7 @@ fun interface ToolApprovalGate {
 /** In-memory registry; all non-read-only tools are deny-by-default and audited at each lifecycle stage. */
 class ToolRegistry {
     private val tools = LinkedHashMap<String, TesltecTool>()
+    private val claimedRequestIds = HashSet<String>()
 
     @Synchronized
     fun register(tool: TesltecTool) {
@@ -89,6 +90,14 @@ class ToolRegistry {
         audit: ToolAuditSink,
     ): ToolExecutionResult {
         validateRequest(request)
+        val isNewRequest = synchronized(claimedRequestIds) { claimedRequestIds.add(request.requestId) }
+        if (!isNewRequest) {
+            val duplicateTool = find(request.toolId)
+            val risk = duplicateTool?.descriptor?.risk ?: RiskLevel.READ_ONLY
+            val message = "شناسهٔ درخواست قبلاً پردازش شده است؛ اجرای دوباره مسدود شد."
+            audit.append(event(request, risk, "DUPLICATE", ToolCallOutcome.DUPLICATE, message))
+            return ToolExecutionResult(request.requestId, request.toolId, ToolCallOutcome.DUPLICATE, error = message)
+        }
         val tool = find(request.toolId)
         if (tool == null) {
             val message = "ابزار ثبت نشده است."
