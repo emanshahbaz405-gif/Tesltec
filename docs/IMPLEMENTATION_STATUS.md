@@ -44,7 +44,7 @@ Implemented in the provider settings UI: masked key entry, replacement by saving
 
 Encrypted SQLite records, project scoping and authenticated encryption exist.
 
-Implemented: encrypted project-scoped notes support create, edit (same record ID), delete, priority ordering, optional expiry, expired-record cleanup and project-wide clear. Schema v1→v2 migration adds metadata without dropping stored payloads. Saving an ID already owned by another project is rejected. Consent is off by default and stored separately per selected workspace; the UI currently offers fixed workspaces (personal, IlianaLift and coding), not a full project registry. Chat retrieval uses only the active workspace, excludes sensitive records, orders by priority and bounds each note plus the total context. Conversation auto-extraction remains disabled. Still required: a real project registry, semantic relevance ranking/summarization, granular retention defaults, encrypted-store instrumentation tests, and stronger UI confirmation for destructive memory actions.
+Implemented: encrypted project-scoped notes support create, edit (same record ID), delete, priority ordering, optional expiry, expired-record cleanup and project-wide clear. Schema v1→v2 migration adds metadata without dropping stored payloads. Saving an ID already owned by another project is rejected. Consent is off by default and stored separately per selected workspace; the UI currently offers fixed workspaces (personal, IlianaLift and coding), not a full project registry. Chat retrieval uses only the active workspace, excludes sensitive records, orders by priority and bounds each note plus the total context. Conversation auto-extraction remains disabled. The chat prompt uses only the selected workspace's records, excludes sensitive entries, orders by priority and bounds each note plus the total context. Still required: a real project registry, semantic relevance ranking/summarization, granular retention defaults, encrypted-store instrumentation tests and stronger per-record deletion confirmation.
 
 ## 5. Conversations and specialist assistants — foundations implemented
 
@@ -60,9 +60,9 @@ Still required: connector setup, secure token management, MCP session/streaming 
 
 ## 7. Tasks and tool orchestration — planning foundation added; model execution integration pending
 
-Project-scoped task state transitions and permission-aware tool contracts exist. A deterministic specialist coordinator now routes requests by domain, creates ordered dependent work items, validates assistant identity on results, passes dependency outputs as bounded contextual data, and blocks every non-read-only tool action until explicit user approval.
+Project-scoped task state transitions and permission-aware tool contracts exist. The opt-in coordinator is connected to chat/provider requests: it routes multi-domain requests, runs specialist calls sequentially, passes bounded dependency results to later specialists, shows the active specialist in status, and asks the general assistant to synthesize the final answer. The core authorization gate denies every non-read-only tool request until explicit approval.
 
-Still required: connect the coordinator to real provider calls and the chat lifecycle, display task progress and intermediate results, persist run/task state, implement tool registry/selection, and connect approved requests to actual tool executors. The current coordinator does not itself call models or execute tools.
+Still required: persist coordinator runs and intermediate outputs, expose a user-visible task/progress history, add a real tool registry and selection UI, and wire approval decisions to actual tool executors. No agent currently executes external tools autonomously; the authorization contract is not a substitute for the missing executor integration.
 
 ## 8. Android action approvals — broker foundation implemented
 
@@ -85,7 +85,7 @@ The Kotlin JSONL protocol parser and pinned upstream bundle/test integration exi
 1. Complete final responsive UI review and confirm provider-key deletion.
 2. Validate assistant CRUD, provider controls, memory schema migration and workspace isolation together; require green aggregate CI.
 3. Finish memory registry integration, semantic relevance, privacy defaults and encrypted-store tests.
-4. Integrate the specialist coordinator into actual provider request execution, progress UI and approved tool execution.
+4. Persist coordinator run/task history and finish tool registry, approval UX and approved executor integration.
 4. Finish conversation lifecycle and safe schema migrations.
 5. Finish GitHub/MCP/document setup and approval UX.
 6. Finish task UI, agent orchestration and approval-gated tool execution.
