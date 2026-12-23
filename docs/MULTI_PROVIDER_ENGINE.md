@@ -8,23 +8,24 @@
 - HTTPS-only endpoint validation, bounded prompt/response sizes, finite timeouts and disabled automatic retries.
 - SSE streaming and provider-specific delta extraction.
 - Compose chat integration with provider status, user cancellation, prompt restoration and transient partial-answer marking.
+- Cancellation handling translates an OkHttp cancellation-induced `IOException` into coroutine cancellation when the coroutine is no longer active.
 
-## Current state: in progress; aggregate CI failed
+## Latest recorded validation
 
-CI run 75 (commit `c1ce57fee2120d764d39d029c35eb48f2bc42361`) failed in `cancellingRequestCancelsUnderlyingHttpCallPromptly`. The failure was an OkHttp `IOException` escaping during cancellation. The upstream Pi Bridge test suite in the same run passed 57/57, but this does not change the Kotlin CI failure.
+- Android validation run 95: [GitHub Actions](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51000707649)
+- Commit tested: `1f38ce0fb72642dd134d20465b031977b027988e`
+- Result: **success** (2026-12-22).
+- The run validates the source at that commit. Later responsive Compose UI edits must receive their own validation before being treated as compiled or accepted.
 
-A follow-up change on main attempts to translate OkHttp's cancellation-induced IOException into structured coroutine cancellation. It is not accepted until the next aggregate CI run confirms the test passes.
+## Remaining acceptance
 
-## Required test matrix
-
-- Separate request-shape and streaming checks for OpenAI, Anthropic, Gemini and OpenAI-compatible endpoints.
-- Cancellation closes the active OkHttp call promptly and is surfaced as coroutine cancellation, not an unhandled transport IOException.
-- Independent connect/read timeout behavior.
-- Mid-stream disconnect after at least one valid emitted delta.
-- Provider error events, JSON error payloads, malformed JSON and non-event-stream content type.
-- Invalid HTTPS endpoint, unsupported query, malformed host/port and invalid model identifier.
-- UI provider status after success, cancellation, timeout, network failure and provider switch.
-- Partial assistant text is not committed as a final conversation message; manual retry preserves the prompt without duplicating history.
+1. Preserve and verify cancellation behavior under repeated cancellation, disconnect and timeout conditions.
+2. Keep independent request-shape and streaming contract coverage for OpenAI, Anthropic, Gemini and OpenAI-compatible endpoints.
+3. Exercise invalid HTTPS endpoint, unsupported query, malformed host/port and invalid model identifiers.
+4. Exercise connect/read timeout, mid-stream disconnect after a valid delta, provider error events, malformed JSON and non-SSE content type.
+5. Verify provider status transitions and status restoration when switching providers.
+6. Verify partial assistant text is not committed as a final conversation message and manual retry does not duplicate history.
+7. Re-run aggregate CI after the current UI changes and require a successful conclusion.
 
 ## Design constraints
 
