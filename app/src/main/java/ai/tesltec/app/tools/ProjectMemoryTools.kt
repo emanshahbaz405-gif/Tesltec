@@ -6,6 +6,8 @@ import ai.tesltec.core.security.RiskLevel
 import ai.tesltec.tools.TesltecTool
 import ai.tesltec.tools.ToolDescriptor
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Read-only, project-scoped memory lookup exposed through the guarded tool registry. */
 class ProjectMemoryListTool(
@@ -22,11 +24,13 @@ class ProjectMemoryListTool(
         require(arguments.keys == setOf("project_id")) { "پارامترهای ابزار معتبر نیستند." }
         val projectId = arguments.getValue("project_id")
         require(projectId.matches(Regex("[A-Za-z0-9_-]{1,80}")))
-        return store.listProject(projectId, 20)
-            .filter { it.sensitivity != "sensitive" }
-            .joinToString("\n") { "[${it.category}] ${it.content.take(1500)}" }
-            .ifBlank { "برای این پروژه یادداشتی ذخیره نشده است." }
-            .take(12_000)
+        return withContext(Dispatchers.IO) {
+            store.listProject(projectId, 20)
+                .filter { it.sensitivity != "sensitive" }
+                .joinToString("\n") { "[${it.category}] ${it.content.take(1500)}" }
+                .ifBlank { "برای این پروژه یادداشتی ذخیره نشده است." }
+                .take(12_000)
+        }
     }
 }
 
@@ -48,8 +52,9 @@ class ProjectMemorySaveTool(
         require(projectId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { "شناسه پروژه نامعتبر است." }
         require(content.isNotBlank() && content.length <= 4_000) { "متن یادداشت باید بین ۱ تا ۴۰۰۰ نویسه باشد." }
         val id = "tool_${UUID.randomUUID().toString().replace("-", "")}"
-        store.save(
-            MemoryRecord(
+        withContext(Dispatchers.IO) {
+            store.save(
+                MemoryRecord(
                 id = id,
                 projectId = projectId,
                 category = "user_note",
@@ -58,9 +63,10 @@ class ProjectMemorySaveTool(
                 priority = 2,
                 createdAt = System.currentTimeMillis(),
                 updatedAt = System.currentTimeMillis(),
-                expiresAt = null
+                    expiresAt = null
+                )
             )
-        )
+        }
         return "یادداشت با شناسه $id در حافظه پروژه $projectId ذخیره شد."
     }
 }
