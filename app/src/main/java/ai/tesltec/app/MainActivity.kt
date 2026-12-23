@@ -3,6 +3,7 @@ package ai.tesltec.app
 import android.os.Bundle
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.UnknownHostException
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -128,6 +129,7 @@ private fun TesltecApp(activity: ComponentActivity) {
     val showAssistantManager = remember { mutableStateOf(false) }
     val customAssistantTitle = remember { mutableStateOf("") }
     val customAssistantPrompt = remember { mutableStateOf("") }
+    val editingAssistantId = remember { mutableStateOf<String?>(null) }
 
     fun refreshHistory() {
         history.clear()
@@ -171,7 +173,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                 if (showAssistantManager.value) {
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("ساخت دستیار تخصصی", fontWeight = FontWeight.SemiBold)
+                            Text(if (editingAssistantId.value == null) "ساخت دستیار تخصصی" else "ویرایش دستیار تخصصی", fontWeight = FontWeight.SemiBold)
                             OutlinedTextField(
                                 value = customAssistantTitle.value,
                                 onValueChange = { customAssistantTitle.value = it },
@@ -186,21 +188,64 @@ private fun TesltecApp(activity: ComponentActivity) {
                                 label = { Text("دستورالعمل تخصصی") },
                                 minLines = 2
                             )
-                            Button(
-                                onClick = {
-                                    val id = "custom_${System.currentTimeMillis()}"
-                                    runCatching {
-                                        assistantStore.saveCustom(id, customAssistantTitle.value, customAssistantPrompt.value)
-                                        assistantProfiles.clear()
-                                        assistantProfiles.addAll(assistantStore.list())
-                                        assistantId.value = id
-                                        customAssistantTitle.value = ""
-                                        customAssistantPrompt.value = ""
-                                        showAssistantManager.value = false
-                                    }.onFailure { setProviderStatus(it.message ?: "ساخت دستیار ناموفق بود.") }
-                                },
-                                enabled = customAssistantTitle.value.isNotBlank() && customAssistantPrompt.value.isNotBlank()
-                            ) { Text("ذخیره دستیار") }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = {
+                                        val id = editingAssistantId.value ?: "custom_${System.currentTimeMillis()}"
+                                        runCatching {
+                                            assistantStore.saveCustom(id, customAssistantTitle.value, customAssistantPrompt.value)
+                                            assistantProfiles.clear()
+                                            assistantProfiles.addAll(assistantStore.list())
+                                            assistantId.value = id
+                                            customAssistantTitle.value = ""
+                                            customAssistantPrompt.value = ""
+                                            editingAssistantId.value = null
+                                            setProviderStatus("دستیار تخصصی ذخیره شد.")
+                                        }.onFailure { setProviderStatus(it.message ?: "ذخیره دستیار ناموفق بود.") }
+                                    },
+                                    enabled = customAssistantTitle.value.isNotBlank() && customAssistantPrompt.value.isNotBlank(),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(if (editingAssistantId.value == null) "ساخت دستیار" else "ذخیره ویرایش") }
+                                if (editingAssistantId.value != null) {
+                                    Button(
+                                        onClick = {
+                                            editingAssistantId.value = null
+                                            customAssistantTitle.value = ""
+                                            customAssistantPrompt.value = ""
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("لغو ویرایش") }
+                                }
+                            }
+                            Text("دستیارهای سفارشی", color = Cyan, fontWeight = FontWeight.Medium)
+                            assistantProfiles.filterNot { it.isBuiltIn }.forEach { profile ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(profile.title, modifier = Modifier.weight(1f), maxLines = 1)
+                                    Text("ویرایش", color = Cyan, modifier = Modifier.clickable {
+                                        editingAssistantId.value = profile.id
+                                        customAssistantTitle.value = profile.title
+                                        customAssistantPrompt.value = profile.systemPrompt
+                                    })
+                                    Text("حذف", color = Color(0xFFFFB36B), modifier = Modifier.clickable {
+                                        runCatching {
+                                            assistantStore.deleteCustom(profile.id)
+                                            assistantProfiles.clear()
+                                            assistantProfiles.addAll(assistantStore.list())
+                                            if (assistantId.value == profile.id) assistantId.value = "general"
+                                            if (editingAssistantId.value == profile.id) {
+                                                editingAssistantId.value = null
+                                                customAssistantTitle.value = ""
+                                                customAssistantPrompt.value = ""
+                                            }
+                                            setProviderStatus("دستیار سفارشی حذف شد.")
+                                        }.onFailure { setProviderStatus(it.message ?: "حذف دستیار ناموفق بود.") }
+                                    })
+                                }
+                            }
                         }
                     }
                 }
@@ -289,27 +334,64 @@ private fun TesltecApp(activity: ComponentActivity) {
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
                             )
-                            Button(
-                                onClick = {
-                                    val key = apiKeyInput.value.trim()
-                                    if (key.isNotEmpty()) {
-                                        runCatching { vault.put(provider.value.name.lowercase(), key) }
-                                            .onSuccess { apiKeyInput.value = ""; setProviderStatus("کلید API به‌صورت رمز‌شده ذخیره شد.") }
-                                            .onFailure { setProviderStatus(it.message ?: "ذخیره کلید ناموفق بود.") }
-                                    } else {
-                                        setProviderStatus(if (vault.hasKey(provider.value.name.lowercase())) "برای این ارائه‌دهنده کلید ذخیره شده است." else "ابتدا کلید API را وارد کن.")
-                                    }
-                                    preferences.edit()
-                                        .putString("model", model.value)
-                                        .putString("model_${provider.value.name}", model.value)
-                                        .putString("endpoint_${provider.value.name}", endpoint.value.trim())
-                                        .apply()
-                                    if (provider.value == ProviderKind.OPENAI_COMPATIBLE) {
-                                        preferences.edit().putString("endpoint", endpoint.value.trim()).apply()
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("ذخیره تنظیمات") }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = {
+                                        runCatching {
+                                            val selectedModel = model.value.trim()
+                                            require(selectedModel.matches(Regex("[A-Za-z0-9._:/-]{1,160}"))) { "شناسه مدل معتبر نیست." }
+                                            val selectedEndpoint = endpoint.value.trim()
+                                            if (selectedEndpoint.isNotEmpty()) {
+                                                require(selectedEndpoint.length <= 2048 && selectedEndpoint.none(Char::isWhitespace)) { "نشانی سرویس معتبر نیست." }
+                                                val uri = URI(selectedEndpoint)
+                                                require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() &&
+                                                    uri.userInfo == null && uri.fragment == null &&
+                                                    (uri.port == -1 || uri.port in 1..65535) && uri.rawQuery == null) {
+                                                    "فقط نشانی HTTPS معتبر و بدون اطلاعات ورود یا پارامتر اضافی پذیرفته می‌شود."
+                                                }
+                                            } else {
+                                                require(provider.value != ProviderKind.OPENAI_COMPATIBLE) { "برای ارائه‌دهنده سازگار، نشانی HTTPS لازم است." }
+                                            }
+                                            val key = apiKeyInput.value.trim()
+                                            if (key.isNotEmpty()) vault.put(provider.value.name.lowercase(), key)
+                                            preferences.edit()
+                                                .putString("provider", provider.value.name)
+                                                .putString("model", selectedModel)
+                                                .putString("model_${provider.value.name}", selectedModel)
+                                                .putString("endpoint_${provider.value.name}", selectedEndpoint)
+                                                .apply()
+                                            if (provider.value == ProviderKind.OPENAI_COMPATIBLE) {
+                                                preferences.edit().putString("endpoint", selectedEndpoint).apply()
+                                            }
+                                            apiKeyInput.value = ""
+                                        }.onSuccess {
+                                            setProviderStatus(if (vault.hasKey(provider.value.name.lowercase()))
+                                                "تنظیمات ذخیره شد؛ کلید فقط به‌صورت رمز‌شده نگهداری می‌شود."
+                                            else "مدل و نشانی سرویس ذخیره شد؛ هنوز کلید API ثبت نشده است.")
+                                        }.onFailure {
+                                            setProviderStatus(it.message ?: "ذخیره تنظیمات ناموفق بود.")
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("ذخیره تنظیمات") }
+                                if (vault.hasKey(provider.value.name.lowercase())) {
+                                    Button(
+                                        onClick = {
+                                            runCatching { vault.remove(provider.value.name.lowercase()) }
+                                                .onSuccess { apiKeyInput.value = ""; setProviderStatus("کلید این ارائه‌دهنده حذف شد.") }
+                                                .onFailure { setProviderStatus(it.message ?: "حذف کلید ناموفق بود.") }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("حذف کلید") }
+                                }
+                            }
+                            Text(
+                                if (vault.hasKey(provider.value.name.lowercase()))
+                                    "کلید API ثبت شده است؛ مقدار آن هرگز نمایش داده نمی‌شود."
+                                else "برای این ارائه‌دهنده هنوز کلیدی ثبت نشده است.",
+                                color = Color(0xFF9FB3C2),
+                                fontSize = 11.sp
+                            )
                         }
                     }
                 }
