@@ -5,6 +5,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import ai.tesltec.core.security.RiskLevel
 import ai.tesltec.tools.ToolAuditEntry
 import ai.tesltec.tools.ToolCallOutcome
+import ai.tesltec.tools.ToolRegistry
+import ai.tesltec.tools.ToolCallRequest
+import ai.tesltec.tools.ToolApprovalGate
+import ai.tesltec.tools.ToolApprovalDecision
+import ai.tesltec.tools.ToolDescriptor
+import ai.tesltec.tools.TesltecTool
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -49,6 +55,33 @@ class ToolAuditStoreInstrumentedTest {
         assertEquals(false, reopened.claimRequest("durable_request_1"))
         assertEquals(true, reopened.claimRequest("durable_request_2"))
         reopened.close()
+    }
+
+
+    @Test fun registryRejectsSameRequestAfterProcessStoreRecreation() = runBlocking {
+        var executions = 0
+        val request = ToolCallRequest("replay_after_restart", "personal", "conversation_4", "write.test", emptyMap())
+        val firstStore = ToolAuditStore(context)
+        val firstRegistry = ToolRegistry()
+        firstRegistry.register(object : TesltecTool {
+            override val descriptor = ToolDescriptor("write.test", "Write", RiskLevel.REVERSIBLE_WRITE)
+            override suspend fun execute(arguments: Map<String, String>): String { executions++; return "done" }
+        })
+        val approval = ToolApprovalGate { _, _ -> ToolApprovalDecision.APPROVED }
+        assertEquals(ToolCallOutcome.SUCCEEDED, firstRegistry.execute(request, approval, firstStore).outcome)
+        firstStore.close()
+
+        val reopenedStore = ToolAuditStore(context)
+        val restartedRegistry = ToolRegistry()
+        restartedRegistry.register(object : TesltecTool {
+            override val descriptor = ToolDescriptor("write.test", "Write", RiskLevel.REVERSIBLE_WRITE)
+            override suspend fun execute(arguments: Map<String, String>): String { executions++; return "done" }
+        })
+        val replay = restartedRegistry.execute(request, approval, reopenedStore)
+        assertEquals(ToolCallOutcome.DUPLICATE, replay.outcome)
+        assertEquals(1, executions)
+        assertEquals(ToolCallOutcome.DUPLICATE, reopenedStore.listProject("personal", 20).first().outcome)
+        reopenedStore.close()
     }
 
     @Test fun auditLifecycleEventsPersistAcrossStoreRecreation() = runBlocking {
