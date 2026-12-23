@@ -135,11 +135,10 @@ class ToolRegistry {
         }
 
         audit.append(event(request, descriptor.risk, "EXECUTING", ToolCallOutcome.EXECUTING))
-        return try {
-            val output = tool.execute(request.arguments)
-            require(output.length <= MAX_OUTPUT_CHARS) { "خروجی ابزار از حد مجاز بیشتر است." }
-            audit.append(event(request, descriptor.risk, "SUCCEEDED", ToolCallOutcome.SUCCEEDED))
-            ToolExecutionResult(request.requestId, descriptor.id, ToolCallOutcome.SUCCEEDED, output)
+        val output = try {
+            tool.execute(request.arguments).also {
+                require(it.length <= MAX_OUTPUT_CHARS) { "خروجی ابزار از حد مجاز بیشتر است." }
+            }
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
                 audit.append(event(request, descriptor.risk, "CANCELLED", ToolCallOutcome.CANCELLED,
@@ -149,8 +148,10 @@ class ToolRegistry {
         } catch (error: Exception) {
             val message = error.message?.take(500) ?: "اجرای ابزار ناموفق بود."
             audit.append(event(request, descriptor.risk, "FAILED", ToolCallOutcome.FAILED, message))
-            ToolExecutionResult(request.requestId, descriptor.id, ToolCallOutcome.FAILED, error = message)
+            return ToolExecutionResult(request.requestId, descriptor.id, ToolCallOutcome.FAILED, error = message)
         }
+        audit.append(event(request, descriptor.risk, "SUCCEEDED", ToolCallOutcome.SUCCEEDED))
+        return ToolExecutionResult(request.requestId, descriptor.id, ToolCallOutcome.SUCCEEDED, output)
     }
 
     private fun validateRequest(request: ToolCallRequest) {
