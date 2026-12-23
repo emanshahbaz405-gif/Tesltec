@@ -13,7 +13,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-enum class AssistantRunStatus { RUNNING, SUCCEEDED, FAILED, CANCELLED }
+enum class AssistantRunStatus { RUNNING, SUCCEEDED, FAILED, CANCELLED, INTERRUPTED }
 
 data class AssistantRunRecord(
     val id: String,
@@ -108,8 +108,8 @@ class AssistantRunStore(context: Context) :
             "assistant_runs",
             ContentValues().apply {
                 put("finished_at", System.currentTimeMillis())
-                put("status", AssistantRunStatus.FAILED.name)
-                put("error", "اجرای نیمه‌تمام پس از بسته‌شدن یا توقف فرایند بازیابی شد.")
+                put("status", AssistantRunStatus.INTERRUPTED.name)
+                put("error", "فرایند هنگام اجرای این درخواست متوقف شد؛ متن درخواست برای بازیابی در تاریخچه گفتگو باقی مانده است.")
             },
             "status = ?",
             arrayOf(AssistantRunStatus.RUNNING.name)
