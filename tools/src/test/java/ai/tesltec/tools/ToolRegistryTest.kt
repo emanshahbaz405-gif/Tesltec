@@ -111,6 +111,20 @@ class ToolRegistryTest {
         assertTrue(audit.entries.any { it.outcome == ToolCallOutcome.FAILED && it.error == "deliberate failure" })
     }
 
+    @Test fun projectScopedToolCannotAccessAnotherWorkspace() = runBlocking {
+        val registry = ToolRegistry()
+        val tool = FakeTool(ToolDescriptor("project.read", "Project read", RiskLevel.READ_ONLY, false))
+        registry.register(tool)
+        val audit = RecordingAudit()
+        val mismatched = request("project.read").copy(arguments = mapOf("project_id" to "ilianalift"))
+        try {
+            registry.execute(mismatched, ToolApprovalGate { _, _ -> error("Approval must not be reached") }, audit)
+            throw AssertionError("Cross-project request was accepted")
+        } catch (_: IllegalArgumentException) { }
+        assertEquals(0, tool.executions)
+        assertTrue(audit.entries.isEmpty())
+    }
+
     @Test fun duplicateToolIdsAreRejected() {
         val registry = ToolRegistry()
         registry.register(FakeTool(ToolDescriptor("same", "First", RiskLevel.READ_ONLY)))
