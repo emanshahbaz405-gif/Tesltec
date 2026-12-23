@@ -14,9 +14,9 @@ This status separates implementation from acceptance. Source code or a successfu
 
 ## Latest recorded CI evidence
 
-- Android validation run 102: [GitHub Actions](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51253715305)
-- Run 102 completed successfully on commit `1d55dd0ada6c154d9ccfc2ac838e1004bd4196fb` on 2026-12-23. Its unit-test and runtime-asset preparation steps passed.
-- Run 102 predates the subsequent memory schema/UI and coordinator changes. Those newer commits require a fresh aggregate CI run before acceptance.
+- Android validation run 120: [GitHub Actions](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51260941072)
+- Run 120 completed successfully on commit `23b6b2c3790e6c5479f0eb8a30972a91ca082488` on 2026-12-23. The repository health check, pinned Runtime asset preparation and aggregate `:core:testDebugUnitTest` / `:app:testDebugUnitTest` tasks passed.
+- Run 120 validates the nullable-expiry smart-cast fix and the source state at that commit only. Assistant execution-history changes added in commits `20687e6`, `3711735` and `7f7476d` are newer and still require a fresh aggregate CI run.
 - The separate cloud-test artifact workflow remains deferred; no new APK is authorized.
 - CI does not replace physical-device testing.
 
@@ -58,11 +58,12 @@ Read-only GitHub connector, guarded MCP JSON-RPC client and SAF TXT/Markdown imp
 
 Still required: connector setup, secure token management, MCP session/streaming lifecycle, explicitly approved write operations and richer PDF/DOCX/XLSX/OCR ingestion.
 
-## 7. Tasks and tool orchestration — planning foundation added; model execution integration pending
+## 7. Tasks and tool orchestration — execution history added; tool execution integration pending
 
 Project-scoped task state transitions and permission-aware tool contracts exist. The opt-in coordinator is connected to chat/provider requests: it routes multi-domain requests, runs specialist calls sequentially, passes bounded dependency results to later specialists, shows the active specialist in status, and asks the general assistant to synthesize the final answer. The core authorization gate denies every non-read-only tool request until explicit approval.
 
-Still required: persist coordinator runs and intermediate outputs, expose a user-visible task/progress history, add a real tool registry and selection UI, and wire approval decisions to actual tool executors. No agent currently executes external tools autonomously; the authorization contract is not a substitute for the missing executor integration.
+Implemented after run 120 (not yet CI-validated): project-scoped assistant step history in a dedicated SQLite store, with run/conversation/task/assistant IDs, start/finish timestamps, status, bounded error text and AES-GCM encrypted model output using a dedicated Android Keystore key. The opt-in coordinator records specialist and synthesis steps, marks success/failure/cancellation, and exposes a project-filtered history panel in the Android UI.
+Still required: instrumented persistence/encryption/migration tests, robust recovery of stale RUNNING records after process death, a real tool registry and selection UI, and explicit approval wired to actual tool executors with an audit trail. No agent currently executes external tools autonomously.
 
 ## 8. Android action approvals — broker foundation implemented
 
@@ -85,14 +86,15 @@ The Kotlin JSONL protocol parser and pinned upstream bundle/test integration exi
 1. Complete final responsive UI review and confirm provider-key deletion.
 2. Validate assistant CRUD, provider controls, memory schema migration and workspace isolation together; require green aggregate CI.
 3. Finish memory registry integration, semantic relevance, privacy defaults and encrypted-store tests.
-4. Persist coordinator run/task history and finish tool registry, approval UX and approved executor integration.
-4. Finish conversation lifecycle and safe schema migrations.
-5. Finish GitHub/MCP/document setup and approval UX.
-6. Finish task UI, agent orchestration and approval-gated tool execution.
-7. Finish controlled Android action approve/deny and audit UX.
-8. Complete physical-device Runtime acceptance: PRoot, Alpine, Node >=22.19.0, restart and recovery.
-9. Only after Runtime acceptance, begin Pi Bridge transport and device tests.
-10. Only after product, security, CI and device gates pass, build one release-candidate APK and perform final installation/regression checks.
+4. Validate assistant execution-history storage/UI, add persistence/encryption tests and stale-run recovery.
+5. Build the Tool Registry and connect existing read-only GitHub, MCP and document capabilities through constrained adapters.
+6. Add per-action explicit approval, deny-by-default write execution and an append-only audit trail.
+7. Finish conversation lifecycle and safe schema migrations.
+8. Finish connector setup and richer document ingestion.
+9. Finish controlled Android action approve/deny and audit UX.
+10. Complete physical-device Runtime acceptance: PRoot, Alpine, Node >=22.19.0, restart and recovery.
+11. Only after Runtime acceptance, begin Pi Bridge transport and device tests.
+12. Only after product, security, CI and device gates pass, build one release-candidate APK and perform final installation/regression checks.
 
 ## Release policy
 
