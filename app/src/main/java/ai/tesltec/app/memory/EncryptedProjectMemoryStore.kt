@@ -1,5 +1,6 @@
 package ai.tesltec.app.memory
 
+import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
@@ -11,7 +12,6 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.content.ContentValues
 
 /** Project-isolated memory database with authenticated encryption of each memory payload. */
 class EncryptedProjectMemoryStore(context: Context) :
@@ -25,22 +25,43 @@ class EncryptedProjectMemoryStore(context: Context) :
                 category TEXT NOT NULL,
                 sensitivity TEXT NOT NULL,
                 payload BLOB NOT NULL,
-                created_at INTEGER NOT NULL
+                created_at INTEGER NOT NULL,
+                priority INTEGER NOT NULL DEFAULT 2,
+                updated_at INTEGER NOT NULL DEFAULT 0,
+                expires_at INTEGER
             )""".trimIndent()
         )
-        db.execSQL("CREATE INDEX memories_project_created ON memories(project_id, created_at DESC)")
+        db.execSQL("CREATE INDEX memories_project_priority ON memories(project_id, priority, updated_at DESC)")
         db.execSQL("CREATE INDEX memories_category ON memories(category)")
+        db.execSQL("CREATE INDEX memories_expiry ON memories(expires_at)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Migrations must be explicit; never silently drop personal memory.
-        if (oldVersion < 2) error("نیاز به مهاجرت پایگاه داده حافظه است.")
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE memories ADD COLUMN priority INTEGER NOT NULL DEFAULT 2")
+            db.execSQL("ALTER TABLE memories ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE memories ADD COLUMN expires_at INTEGER")
+            db.execSQL("UPDATE memories SET updated_at = created_at WHERE updated_at = 0")
+            db.execSQL("DROP INDEX IF EXISTS memories_project_created")
+            db.execSQL("CREATE INDEX IF NOT EXISTS memories_project_priority ON memories(project_id, priority, updated_at DESC)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS memories_expiry ON memories(expires_at)")
+        }
+        if (oldVersion < 3) {
+            // Reserved for the next explicit, non-destructive schema migration.
+        }
     }
 
     @Synchronized
     fun save(record: MemoryRecord) {
         validate(record)
         val now = System.currentTimeMillis()
+        val existingCreatedAt = readableDatabase.query(
+            "memories", arrayOf("created_at"), "id = ? AND " +
+                if (record.projectId == null) "project_id IS NULL" else "project_id = ?",
+            if (record.projectId == null) arrayOf(record.id) else arrayOf(record.id, record.projectId),
+            null, null, null, "1"
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+        val createdAt = record.createdAt.takeIf { it > 0L } ?: existingCreatedAt ?: now
         val aad = associatedData(record.id, record.projectId, record.category, record.sensitivity)
         val encrypted = encrypt(record.content.toByteArray(Charsets.UTF_8), aad)
         val values = ContentValues().apply {
@@ -49,7 +70,10 @@ class EncryptedProjectMemoryStore(context: Context) :
             put("category", record.category)
             put("sensitivity", record.sensitivity)
             put("payload", encrypted)
-            put("created_at", now)
+            put("created_at", createdAt)
+            put("priority", record.priority)
+            put("updated_at", now)
+            if (record.expiresAt == null) putNull("expires_at") else put("expires_at", record.expiresAt)
         }
         writableDatabase.insertWithOnConflict("memories", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -75,17 +99,29 @@ class EncryptedProjectMemoryStore(context: Context) :
         return writableDatabase.delete("memories", where, args) > 0
     }
 
+    @Synchronized
+    fun deleteProject(projectId: String): Int {
+        validateProjectId(projectId)
+        return writableDatabase.delete("memories", "project_id = ?", arrayOf(projectId))
+    }
+
+    @Synchronized
+    fun deleteExpired(now: Long = System.currentTimeMillis()): Int =
+        writableDatabase.delete("memories", "expires_at IS NOT NULL AND expires_at <= ?", arrayOf(now.toString()))
+
     private fun readScoped(where: String, args: Array<String>, limit: Int): List<MemoryRecord> {
         require(limit in 1..MAX_LIMIT) { "محدوده تعداد نتایج معتبر نیست." }
+        val scopedWhere = "($where) AND (expires_at IS NULL OR expires_at > ?)"
+        val scopedArgs = args + System.currentTimeMillis().toString()
         val result = mutableListOf<MemoryRecord>()
         readableDatabase.query(
             "memories",
-            arrayOf("id", "project_id", "category", "sensitivity", "payload"),
-            where,
-            args,
+            arrayOf("id", "project_id", "category", "sensitivity", "payload", "priority", "created_at", "updated_at", "expires_at"),
+            scopedWhere,
+            scopedArgs,
             null,
             null,
-            "created_at DESC",
+            "priority ASC, updated_at DESC",
             limit.toString()
         ).use { cursor ->
             while (cursor.moveToNext()) {
@@ -96,7 +132,17 @@ class EncryptedProjectMemoryStore(context: Context) :
                 val payload = cursor.getBlob(4)
                 val aad = associatedData(id, projectId, category, sensitivity)
                 val content = String(decrypt(payload, aad), Charsets.UTF_8)
-                result += MemoryRecord(id, projectId, category, content, sensitivity)
+                result += MemoryRecord(
+                    id = id,
+                    projectId = projectId,
+                    category = category,
+                    content = content,
+                    sensitivity = sensitivity,
+                    priority = cursor.getInt(5),
+                    createdAt = cursor.getLong(6),
+                    updatedAt = cursor.getLong(7),
+                    expiresAt = if (cursor.isNull(8)) null else cursor.getLong(8)
+                )
             }
         }
         return result
@@ -107,7 +153,9 @@ class EncryptedProjectMemoryStore(context: Context) :
         record.projectId?.let(::validateProjectId)
         require(record.category.matches(Regex("[A-Za-z0-9_.-]{1,64}"))) { "دسته حافظه نامعتبر است." }
         require(record.sensitivity in setOf("private", "sensitive", "normal")) { "سطح محرمانگی نامعتبر است." }
+        require(record.priority in 1..5) { "اولویت حافظه باید بین ۱ تا ۵ باشد." }
         require(record.content.isNotBlank() && record.content.length <= MAX_CONTENT_CHARS) { "متن حافظه معتبر نیست." }
+        require(record.expiresAt == null || record.expiresAt > 0L) { "زمان انقضای حافظه نامعتبر است." }
     }
 
     private fun validateProjectId(projectId: String) {
@@ -154,7 +202,7 @@ class EncryptedProjectMemoryStore(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "tesltec_memory.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "tesltec.memory.payload.v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
