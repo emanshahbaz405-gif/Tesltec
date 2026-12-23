@@ -2,6 +2,8 @@ package ai.tesltec.tools
 
 import ai.tesltec.core.connectors.GitHubReadOnlyConnector
 import ai.tesltec.core.security.RiskLevel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Safe adapters for the existing GitHub read-only connector. */
 class GitHubCurrentUserTool(
@@ -16,7 +18,7 @@ class GitHubCurrentUserTool(
 
     override suspend fun execute(arguments: Map<String, String>): String {
         require(arguments.isEmpty()) { "این ابزار ورودی نمی‌پذیرد." }
-        return connector.currentUser().toString()
+        return withContext(Dispatchers.IO) { connector.currentUser().toString() }
     }
 }
 
@@ -32,6 +34,6 @@ class GitHubRepositoryLookupTool(
 
     override suspend fun execute(arguments: Map<String, String>): String {
         require(arguments.keys == setOf("owner", "name")) { "پارامترهای ابزار معتبر نیستند." }
-        return connector.repository(arguments.getValue("owner"), arguments.getValue("name")).toString()
+        return withContext(Dispatchers.IO) { connector.repository(arguments.getValue("owner"), arguments.getValue("name")).toString() }
     }
 }
