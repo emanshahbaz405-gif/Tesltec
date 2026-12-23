@@ -106,6 +106,7 @@ private fun TesltecApp(activity: ComponentActivity) {
     val model = remember { mutableStateOf(preferences.getString("model", "gpt-4.1-mini") ?: "gpt-4.1-mini") }
     val endpoint = remember { mutableStateOf(preferences.getString("endpoint_${provider.value.name}", if (provider.value == ProviderKind.OPENAI_COMPATIBLE) preferences.getString("endpoint", "") else "") ?: "") }
     val apiKeyInput = remember { mutableStateOf("") }
+    val confirmDeleteProviderKey = remember { mutableStateOf(false) }
     val assistantId = remember { mutableStateOf("general") }
     val draft = remember { mutableStateOf("") }
     val busy = remember { mutableStateOf(false) }
@@ -302,6 +303,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         selected = provider.value == kind,
                                         onClick = {
                                             provider.value = kind
+                                            confirmDeleteProviderKey.value = false
                                             status.value = providerStatusManager.select(kind).message
                                             model.value = when (kind) {
                                                 ProviderKind.OPENAI -> "gpt-4.1-mini"
@@ -399,6 +401,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                                 preferences.edit().putString("endpoint", selectedEndpoint).apply()
                                             }
                                             apiKeyInput.value = ""
+                                            confirmDeleteProviderKey.value = false
                                         }.onSuccess {
                                             setProviderStatus(if (vault.hasKey(provider.value.name.lowercase()))
                                                 "تنظیمات ذخیره شد؛ کلید فقط به‌صورت رمز‌شده نگهداری می‌شود."
@@ -412,12 +415,19 @@ private fun TesltecApp(activity: ComponentActivity) {
                                 if (vault.hasKey(provider.value.name.lowercase())) {
                                     Button(
                                         onClick = {
-                                            runCatching { vault.remove(provider.value.name.lowercase()) }
-                                                .onSuccess { apiKeyInput.value = ""; setProviderStatus("کلید این ارائه‌دهنده حذف شد.") }
-                                                .onFailure { setProviderStatus(it.message ?: "حذف کلید ناموفق بود.") }
+                                            if (!confirmDeleteProviderKey.value) {
+                                                confirmDeleteProviderKey.value = true
+                                            } else {
+                                                runCatching { vault.remove(provider.value.name.lowercase()) }
+                                                    .onSuccess { apiKeyInput.value = ""; confirmDeleteProviderKey.value = false; setProviderStatus("کلید این ارائه‌دهنده حذف شد.") }
+                                                    .onFailure { setProviderStatus(it.message ?: "حذف کلید ناموفق بود.") }
+                                            }
                                         },
                                         modifier = Modifier.weight(1f)
-                                    ) { Text("حذف کلید") }
+                                    ) { Text(if (confirmDeleteProviderKey.value) "برای تأیید دوباره بزن: حذف کلید" else "حذف کلید") }
+                                    if (confirmDeleteProviderKey.value) {
+                                        Text("این عمل دسترسی این ارائه‌دهنده را تا ثبت کلید جدید قطع می‌کند.", color = Color(0xFFFFB36B), fontSize = 10.sp, modifier = Modifier.clickable { confirmDeleteProviderKey.value = false })
+                                    }
                                 }
                             }
                             Text(
