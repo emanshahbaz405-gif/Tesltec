@@ -94,7 +94,7 @@ class AssistantRunStoreInstrumentedTest {
         assertEquals(1, report.toolRequestsRecovered)
 
         val recoveredRun = AssistantRunStore(context).listProject("ilianalift").single()
-        assertEquals(AssistantRunStatus.FAILED, recoveredRun.status)
+        assertEquals(AssistantRunStatus.INTERRUPTED, recoveredRun.status)
         val recoveredAudit = ToolAuditStore(context).listProject("ilianalift").first()
         assertEquals(ai.tesltec.tools.ToolCallOutcome.CANCELLED, recoveredAudit.outcome)
         assertEquals("INTERRUPTED", recoveredAudit.decision)
