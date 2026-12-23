@@ -10,6 +10,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import ai.tesltec.app.tools.ToolAuditStore
+import ai.tesltec.app.TesltecStartupRecovery
 
 @RunWith(AndroidJUnit4::class)
 class AssistantRunStoreInstrumentedTest {
