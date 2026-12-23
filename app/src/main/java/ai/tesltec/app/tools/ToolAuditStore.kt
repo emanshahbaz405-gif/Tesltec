@@ -52,7 +52,7 @@ class ToolAuditStore(context: Context) : SQLiteOpenHelper(
     override suspend fun append(entry: ToolAuditEntry) {
         validate(entry.requestId, 100); validate(entry.projectId, 80)
         validate(entry.conversationId, 100); validate(entry.toolId, 128)
-        require(entry.decision in setOf("REQUESTED", "PENDING", "APPROVED", "DENIED", "CANCELLED", "EXECUTING", "SUCCEEDED", "FAILED", "READ_ONLY"))
+        require(entry.decision in setOf("REQUESTED", "PENDING", "APPROVED", "DENIED", "CANCELLED", "EXECUTING", "SUCCEEDED", "FAILED", "READ_ONLY", "INTERRUPTED"))
         withContext(Dispatchers.IO) {
             writableDatabase.insertOrThrow("tool_audit", null, ContentValues().apply {
                 put("request_id", entry.requestId); put("project_id", entry.projectId)
@@ -62,6 +62,48 @@ class ToolAuditStore(context: Context) : SQLiteOpenHelper(
                 entry.error?.take(500)?.let { put("error", it) } ?: putNull("error")
             })
         }
+    }
+
+    /** Closes requests left awaiting approval or execution by a process that no longer exists. */
+    suspend fun recoverInterruptedRequests(): Int {
+        val interrupted = withContext(Dispatchers.IO) {
+            val rows = mutableListOf<StoredToolAudit>()
+            readableDatabase.rawQuery(
+                """SELECT a.request_id, a.project_id, a.conversation_id, a.tool_id, a.risk,
+                          a.decision, a.outcome, a.occurred_at, a.error
+                   FROM tool_audit a
+                   INNER JOIN (
+                       SELECT request_id, MAX(id) AS latest_id
+                       FROM tool_audit GROUP BY request_id
+                   ) latest ON latest.latest_id = a.id
+                   WHERE a.outcome IN (?, ?, ?, ?)""".trimIndent(),
+                arrayOf("STARTED", "APPROVAL_REQUESTED", "APPROVED", "EXECUTING")
+            ).use { cursor ->
+                while (cursor.moveToNext()) rows += StoredToolAudit(
+                    cursor.getString(0), cursor.getString(1), cursor.getString(2), cursor.getString(3),
+                    RiskLevel.valueOf(cursor.getString(4)), cursor.getString(5),
+                    ToolCallOutcome.valueOf(cursor.getString(6)), cursor.getLong(7),
+                    if (cursor.isNull(8)) null else cursor.getString(8)
+                )
+            }
+            rows
+        }
+        interrupted.forEach { row ->
+            append(
+                ToolAuditEntry(
+                    requestId = row.requestId,
+                    projectId = row.projectId,
+                    conversationId = row.conversationId,
+                    toolId = row.toolId,
+                    risk = row.risk,
+                    decision = "INTERRUPTED",
+                    outcome = ToolCallOutcome.CANCELLED,
+                    occurredAt = System.currentTimeMillis(),
+                    error = "فرایند برنامه هنگام تأیید یا اجرای ابزار متوقف شد؛ نتیجه عملیات خارجی ممکن است نامشخص باشد. پیش از تلاش دوباره وضعیت را بررسی کن."
+                )
+            )
+        }
+        return interrupted.size
     }
 
     @Synchronized
