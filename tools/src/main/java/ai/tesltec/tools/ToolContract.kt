@@ -164,6 +164,9 @@ class ToolRegistry {
             key.matches(Regex("[A-Za-z0-9_.-]{1,80}") ) && value.length <= MAX_ARGUMENT_VALUE
         })
         require(request.arguments.entries.sumOf { it.key.length + it.value.length } <= MAX_ARGUMENT_TOTAL)
+        request.arguments["project_id"]?.let { scopedProject ->
+            require(scopedProject == request.projectId) { "ابزار اجازه دسترسی به پروژه‌ای غیر از پروژه فعال را ندارد." }
+        }
     }
 
     private fun event(
