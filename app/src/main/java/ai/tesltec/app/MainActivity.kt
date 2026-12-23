@@ -165,6 +165,16 @@ private fun TesltecApp(activity: ComponentActivity) {
     val assistantStore = remember { AssistantProfileStore(context) }
     val assistantRunStore = remember { AssistantRunStore(context) }
     val assistantCoordinator = remember { AssistantCoordinator() }
+    val toolAuditStore = remember { ToolAuditStore(context) }
+    val toolRegistry = remember {
+        ToolRegistry().apply {
+            val github = GitHubReadOnlyConnector(vault)
+            register(GitHubCurrentUserTool(github))
+            register(GitHubRepositoryLookupTool(github))
+            register(ProjectMemoryListTool(projectMemory))
+            register(ProjectMemorySaveTool(projectMemory))
+        }
+    }
     val assistantProfiles = remember { mutableStateListOf<AssistantProfileRecord>().apply { addAll(assistantStore.list()) } }
     val scope = rememberCoroutineScope()
     val preferences = remember { context.getSharedPreferences("tesltec_chat_settings", 0) }
@@ -215,6 +225,28 @@ private fun TesltecApp(activity: ComponentActivity) {
     val editingAssistantId = remember { mutableStateOf<String?>(null) }
     val showRunHistory = remember { mutableStateOf(false) }
     val assistantRunHistory = remember { mutableStateListOf<AssistantRunRecord>() }
+    val showTools = remember { mutableStateOf(false) }
+    val toolOwner = remember { mutableStateOf("") }
+    val toolRepository = remember { mutableStateOf("") }
+    val toolNote = remember { mutableStateOf("") }
+    val toolResult = remember { mutableStateOf("") }
+    val toolAuditHistory = remember { mutableStateListOf<ai.tesltec.app.tools.StoredToolAudit>() }
+    val pendingToolApproval = remember { mutableStateOf<PendingToolApproval?>(null) }
+    val toolApprovalGate = remember {
+        ToolApprovalGate { request, descriptor ->
+            val deferred = CompletableDeferred<ToolApprovalDecision>()
+            withContext(Dispatchers.Main.immediate) {
+                pendingToolApproval.value = PendingToolApproval(request, descriptor, deferred)
+            }
+            try {
+                deferred.await()
+            } finally {
+                withContext(Dispatchers.Main.immediate) {
+                    if (pendingToolApproval.value?.decision === deferred) pendingToolApproval.value = null
+                }
+            }
+        }
+    }
 
     fun refreshHistory() {
         history.clear()
@@ -224,6 +256,43 @@ private fun TesltecApp(activity: ComponentActivity) {
     fun refreshAssistantRunHistory() {
         assistantRunHistory.clear()
         assistantRunHistory.addAll(assistantRunStore.listProject(activeProjectId.value, 40))
+    }
+
+    fun refreshToolAudit() {
+        toolAuditHistory.clear()
+        toolAuditHistory.addAll(toolAuditStore.listProject(activeProjectId.value, 40))
+    }
+
+    fun executeRegisteredTool(toolId: String, arguments: Map<String, String>) {
+        if (busy.value) return
+        busy.value = true
+        toolResult.value = "درخواست ابزار در حال اجراست…"
+        scope.launch {
+            try {
+                val conversationId = currentConversation.value
+                    ?: conversations.createConversation("اجرای ابزار $toolId", assistantId.value, activeProjectId.value)
+                        .also { currentConversation.value = it; refreshHistory() }
+                val request = ToolCallRequest(
+                    requestId = UUID.randomUUID().toString().replace("-", ""),
+                    projectId = activeProjectId.value,
+                    conversationId = conversationId,
+                    toolId = toolId,
+                    arguments = arguments
+                )
+                val result = toolRegistry.execute(request, toolApprovalGate, toolAuditStore)
+                toolResult.value = when (result.outcome) {
+                    ToolCallOutcome.SUCCEEDED -> result.output.orEmpty()
+                    ToolCallOutcome.DENIED -> "عملیات رد شد؛ هیچ تغییری اعمال نشد."
+                    ToolCallOutcome.CANCELLED -> "عملیات لغو شد؛ هیچ تغییری اعمال نشد."
+                    else -> result.error ?: "اجرای ابزار ناموفق بود."
+                }
+            } catch (error: Exception) {
+                toolResult.value = error.message ?: "اجرای ابزار ناموفق بود."
+            } finally {
+                refreshToolAudit()
+                busy.value = false
+            }
+        }
     }
 
     LaunchedEffect(Unit) { refreshHistory(); refreshAssistantRunHistory() }
