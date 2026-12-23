@@ -2,6 +2,7 @@ package ai.tesltec.tools
 
 import ai.tesltec.core.security.RiskLevel
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -101,6 +102,66 @@ class ToolRegistryTest {
         assertEquals(ToolCallOutcome.CANCELLED, result.outcome)
         assertEquals(0, tool.executions)
         assertEquals(ToolCallOutcome.CANCELLED, audit.entries.last().outcome)
+    }
+
+
+    @Test fun duplicateRequestIdIsRejectedAndAudited() = runBlocking {
+        val registry = ToolRegistry()
+        val tool = FakeTool(ToolDescriptor("write.test", "Write", RiskLevel.REVERSIBLE_WRITE))
+        registry.register(tool)
+        val audit = RecordingAudit()
+        val approval = ToolApprovalGate { _, _ -> ToolApprovalDecision.APPROVED }
+        assertEquals(ToolCallOutcome.SUCCEEDED, registry.execute(request("write.test"), approval, audit).outcome)
+        val duplicate = registry.execute(request("write.test"), approval, audit)
+        assertEquals(ToolCallOutcome.DUPLICATE, duplicate.outcome)
+        assertEquals(1, tool.executions)
+        assertEquals(ToolCallOutcome.DUPLICATE, audit.entries.last().outcome)
+    }
+
+    @Test fun duplicateWhileApprovalIsPendingCannotOpenSecondApproval() = runBlocking {
+        val registry = ToolRegistry()
+        val tool = FakeTool(ToolDescriptor("write.test", "Write", RiskLevel.REVERSIBLE_WRITE))
+        registry.register(tool)
+        val audit = RecordingAudit()
+        val waiting = CompletableDeferred<Unit>()
+        val decision = CompletableDeferred<ToolApprovalDecision>()
+        val first = async {
+            registry.execute(request("write.test"), ToolApprovalGate { _, _ -> waiting.complete(Unit); decision.await() }, audit)
+        }
+        withTimeout(2_000) { waiting.await() }
+        val duplicate = registry.execute(request("write.test"), ToolApprovalGate { _, _ -> error("Duplicate request must not prompt again") }, audit)
+        assertEquals(ToolCallOutcome.DUPLICATE, duplicate.outcome)
+        assertEquals(0, tool.executions)
+        decision.complete(ToolApprovalDecision.APPROVED)
+        assertEquals(ToolCallOutcome.SUCCEEDED, first.await().outcome)
+        assertEquals(1, tool.executions)
+    }
+
+    @Test fun cancellationDuringApprovalIsAuditedAndDoesNotExecute() = runBlocking {
+        val registry = ToolRegistry()
+        val tool = FakeTool(ToolDescriptor("write.test", "Write", RiskLevel.REVERSIBLE_WRITE))
+        registry.register(tool)
+        val audit = RecordingAudit()
+        val waiting = CompletableDeferred<Unit>()
+        val pending = launch { registry.execute(request("write.test"), ToolApprovalGate { _, _ -> waiting.complete(Unit); awaitCancellation() }, audit) }
+        withTimeout(2_000) { waiting.await() }
+        pending.cancelAndJoin()
+        assertEquals(0, tool.executions)
+        assertEquals(ToolCallOutcome.CANCELLED, audit.entries.last().outcome)
+    }
+
+    @Test fun cancellationDuringExecutionIsAudited() = runBlocking {
+        val registry = ToolRegistry()
+        val executing = CompletableDeferred<Unit>()
+        val tool = FakeTool(ToolDescriptor("write.test", "Write", RiskLevel.REVERSIBLE_WRITE)) { executing.complete(Unit); awaitCancellation() }
+        registry.register(tool)
+        val audit = RecordingAudit()
+        val pending = launch { registry.execute(request("write.test"), ToolApprovalGate { _, _ -> ToolApprovalDecision.APPROVED }, audit) }
+        withTimeout(2_000) { executing.await() }
+        pending.cancelAndJoin()
+        assertEquals(1, tool.executions)
+        assertEquals(ToolCallOutcome.CANCELLED, audit.entries.last().outcome)
+        assertFalse(audit.entries.any { it.outcome == ToolCallOutcome.SUCCEEDED })
     }
 
     @Test fun executorFailureIsRecorded() = runBlocking {
