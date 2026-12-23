@@ -130,7 +130,7 @@ class AssistantCoordinator {
         AssistantDomain.GENERAL -> request
     }
 
-    private fun containsAny(text: String, terms: Set<String>) = terms.any(text::contains)
+    private fun containsAny(text: String, terms: Set<String>) = terms.any { term -> text.contains(term) }
 
     companion object {
         private const val MAX_REQUEST_CHARS = 12_000
