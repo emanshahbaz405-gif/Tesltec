@@ -229,6 +229,8 @@ private fun TesltecApp(activity: ComponentActivity) {
     val toolOwner = remember { mutableStateOf("") }
     val toolRepository = remember { mutableStateOf("") }
     val toolNote = remember { mutableStateOf("") }
+    val githubKeyInput = remember { mutableStateOf("") }
+    val confirmDeleteGitHubKey = remember { mutableStateOf(false) }
     val toolResult = remember { mutableStateOf("") }
     val toolAuditHistory = remember { mutableStateListOf<ai.tesltec.app.tools.StoredToolAudit>() }
     val pendingToolApproval = remember { mutableStateOf<PendingToolApproval?>(null) }
@@ -465,6 +467,39 @@ private fun TesltecApp(activity: ComponentActivity) {
                             }
                             Divider(color = Color(0xFF315064))
                             Text("آزمون دستی ابزارهای ثبت‌شده", fontWeight = FontWeight.Medium)
+                            OutlinedTextField(
+                                value = githubKeyInput.value,
+                                onValueChange = { githubKeyInput.value = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("توکن GitHub (رمز‌شده)") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(onClick = {
+                                    runCatching {
+                                        require(githubKeyInput.value.isNotBlank()) { "توکن GitHub را وارد کن." }
+                                        vault.put("github", githubKeyInput.value.trim())
+                                        githubKeyInput.value = ""
+                                        confirmDeleteGitHubKey.value = false
+                                    }.onSuccess { toolResult.value = "توکن GitHub به‌صورت رمز‌شده ذخیره شد." }
+                                     .onFailure { toolResult.value = it.message ?: "ذخیره توکن ناموفق بود." }
+                                }, modifier = Modifier.weight(1f)) { Text("ذخیره توکن") }
+                                if (vault.hasKey("github")) {
+                                    Button(onClick = {
+                                        if (!confirmDeleteGitHubKey.value) confirmDeleteGitHubKey.value = true
+                                        else runCatching { vault.remove("github") }
+                                            .onSuccess { confirmDeleteGitHubKey.value = false; toolResult.value = "توکن GitHub حذف شد." }
+                                            .onFailure { toolResult.value = it.message ?: "حذف توکن ناموفق بود." }
+                                    }, modifier = Modifier.weight(1f)) {
+                                        Text(if (confirmDeleteGitHubKey.value) "تأیید حذف" else "حذف توکن")
+                                    }
+                                }
+                            }
+                            if (confirmDeleteGitHubKey.value) {
+                                Text("برای انصراف از حذف، اینجا بزن.", color = Color(0xFFFFB36B),
+                                    modifier = Modifier.clickable { confirmDeleteGitHubKey.value = false }, fontSize = 10.sp)
+                            }
                             OutlinedTextField(value = toolOwner.value, onValueChange = { toolOwner.value = it },
                                 modifier = Modifier.fillMaxWidth(), label = { Text("مالک مخزن GitHub") }, singleLine = true)
                             OutlinedTextField(value = toolRepository.value, onValueChange = { toolRepository.value = it },
