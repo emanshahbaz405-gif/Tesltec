@@ -907,10 +907,11 @@ private fun TesltecApp(activity: ComponentActivity) {
                                                 AssistantRunStatus.SUCCEEDED -> "موفق"
                                                 AssistantRunStatus.FAILED -> "ناموفق"
                                                 AssistantRunStatus.CANCELLED -> "لغوشده"
+                                                AssistantRunStatus.INTERRUPTED -> "متوقف‌شده؛ درخواست قابل بازیابی"
                                             },
                                             color = when (run.status) {
                                                 AssistantRunStatus.SUCCEEDED -> Color(0xFF69D391)
-                                                AssistantRunStatus.FAILED, AssistantRunStatus.CANCELLED -> Color(0xFFFFB36B)
+                                                AssistantRunStatus.FAILED, AssistantRunStatus.CANCELLED, AssistantRunStatus.INTERRUPTED -> Color(0xFFFFB36B)
                                                 AssistantRunStatus.RUNNING -> Cyan
                                             },
                                             fontSize = 11.sp
@@ -922,6 +923,26 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         )
                                         Text("گفت‌وگو: ${run.conversationId}  |  اجرا: ${run.runId.take(8)}",
                                             color = Color(0xFF8FA7B7), fontSize = 10.sp)
+                                        if (run.status == AssistantRunStatus.INTERRUPTED) {
+                                            TextButton(onClick = {
+                                                val priorMessages = conversations.getMessages(run.conversationId)
+                                                val interruptedPrompt = priorMessages.lastOrNull {
+                                                    it.role == "user" && it.createdAt <= run.startedAt
+                                                }
+                                                if (interruptedPrompt == null) {
+                                                    setProviderStatus("متن درخواست نیمه‌تمام در تاریخچه گفتگو پیدا نشد.")
+                                                } else {
+                                                    currentConversation.value = run.conversationId
+                                                    assistantId.value = run.assistantId
+                                                    messages.clear()
+                                                    messages.addAll(priorMessages)
+                                                    draft.value = interruptedPrompt.content
+                                                    setProviderStatus("درخواست بازیابی شد؛ متن را بررسی کن و برای اجرای دوباره، خودت ارسال را بزن.")
+                                                }
+                                            }) {
+                                                Text("بازیابی درخواست برای تلاش مجدد")
+                                            }
+                                        }
                                     }
                                     Divider(color = Color(0xFF294456))
                                 }
