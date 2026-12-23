@@ -372,6 +372,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     messages.clear()
                                     refreshHistory()
                                     refreshAssistantRunHistory()
+                                    refreshToolAudit()
                                 }
                             }, label = { Text(title, maxLines = 1) })
                         }
