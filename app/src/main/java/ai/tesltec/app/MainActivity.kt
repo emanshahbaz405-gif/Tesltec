@@ -1099,7 +1099,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         executionRunId = UUID.randomUUID().toString().replace("-", "")
                                         activeRunStepId = assistantRunStore.startStep(executionRunId!!, activeProjectId.value, activeConversationId, "direct", selectedProfile.id)
                                         refreshAssistantRunHistory()
-                                        val promptMessages = listOf(ModelMessage("system", selectedProfile.systemPrompt + memoryContext + assistantToolInstructions(activeProjectId.value))) +
+                                        val promptMessages = listOf(ModelMessage("system", selectedProfile.systemPrompt + memoryContext + assistantToolInstructions(activeProjectId.value, toolRegistry.list()))) +
                                             prior.map { ModelMessage(it.role, it.content) }
                                         val answer = modelClient.stream(promptMessages) { chunk ->
                                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
