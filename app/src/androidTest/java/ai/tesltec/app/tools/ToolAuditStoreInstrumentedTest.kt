@@ -40,6 +40,17 @@ class ToolAuditStoreInstrumentedTest {
         reopened.close()
     }
 
+
+    @Test fun requestClaimSurvivesStoreRecreationAndRejectsReplay() = runBlocking {
+        val first = ToolAuditStore(context)
+        assertEquals(true, first.claimRequest("durable_request_1"))
+        first.close()
+        val reopened = ToolAuditStore(context)
+        assertEquals(false, reopened.claimRequest("durable_request_1"))
+        assertEquals(true, reopened.claimRequest("durable_request_2"))
+        reopened.close()
+    }
+
     @Test fun auditLifecycleEventsPersistAcrossStoreRecreation() = runBlocking {
         val store = ToolAuditStore(context)
         val events = listOf(
