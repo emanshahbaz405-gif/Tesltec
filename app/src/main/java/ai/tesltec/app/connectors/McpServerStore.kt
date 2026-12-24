@@ -43,12 +43,20 @@ class McpServerStore(context: Context, private val vault: AndroidApiKeyVault) {
                     .put("endpoint", server.endpoint).put("enabled", server.enabled))
             }
         }
-        check(preferences.edit().putString(KEY_SERVERS, json.toString()).commit()) {
-            "ذخیره تنظیمات سرور MCP ناموفق بود."
-        }
-        if (bearerToken != null) {
-            require(bearerToken.length <= MAX_TOKEN_LENGTH)
-            vault.put(tokenKey(record.id), bearerToken)
+        require(bearerToken == null || bearerToken.length <= MAX_TOKEN_LENGTH)
+        val previousToken = if (bearerToken != null) vault.getApiKey(tokenKey(record.id)) else null
+        if (bearerToken != null) vault.put(tokenKey(record.id), bearerToken)
+        try {
+            check(preferences.edit().putString(KEY_SERVERS, json.toString()).commit()) {
+                "ذخیره تنظیمات سرور MCP ناموفق بود."
+            }
+        } catch (error: Exception) {
+            // Roll back the credential update if endpoint metadata could not be committed.
+            if (bearerToken != null) {
+                if (previousToken == null) vault.remove(tokenKey(record.id))
+                else vault.put(tokenKey(record.id), previousToken)
+            }
+            throw error
         }
     }
 
