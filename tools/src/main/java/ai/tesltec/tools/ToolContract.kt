@@ -80,6 +80,8 @@ class ToolRegistry {
         val descriptor = tool.descriptor
         require(descriptor.id.matches(Regex("[A-Za-z0-9_.-]{1,128}")))
         require(descriptor.title.isNotBlank() && descriptor.title.length <= 120)
+        require(descriptor.description == null || descriptor.description.length <= 1000)
+        require(descriptor.inputSchemaJson == null || descriptor.inputSchemaJson.length <= 6000)
         check(!tools.containsKey(descriptor.id)) { "ابزار با این شناسه قبلاً ثبت شده است." }
         tools[descriptor.id] = tool
     }
