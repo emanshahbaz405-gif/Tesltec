@@ -109,7 +109,7 @@ fun McpServerManager(
                                         val safeName = name.replace(Regex("[^A-Za-z0-9_.-]"), "_").take(40)
                                         val digest = MessageDigest.getInstance("SHA-256")
                                             .digest(name.toByteArray(Charsets.UTF_8))
-                                            .take(6).joinToString("") { "%02x".format(it) }
+                                            .take(6).joinToString("") { "%02x".format(it.toInt() and 0xff) }
                                         val registryId = "mcp_${server.id}_${safeName}_$digest"
                                         val annotations = item.optJSONObject("annotations")
                                         val readOnly = annotations?.optBoolean("readOnlyHint", false) == true
@@ -123,7 +123,7 @@ fun McpServerManager(
                                             registry.register(DiscoveredMcpTool(descriptor, name, client))
                                         }
                                         val description = item.optString("description").take(240)
-                                        names += "${name} · " + if (readOnly) "فقط‌خواندنی" else "نیازمند تأیید" +
+                                        names += "${name} · " + (if (readOnly) "فقط‌خواندنی" else "نیازمند تأیید") +
                                             if (description.isNotBlank()) " · $description" else ""
                                     }
                                     discovered.clear()
