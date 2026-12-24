@@ -69,7 +69,7 @@ fun McpServerManager(
             runCatching {
                 val id = serverId.value.trim()
                 require(id.isNotBlank()) { "شناسه سرور را وارد کن." }
-                store.save(McpServerRecord(id, serverName.value.trim(), endpoint.value.trim()), token.value.trim().ifBlank { null })
+                store.save(McpServerRecord(id, serverName.value.trim(), endpoint.value.trim()), token.value.trim().takeIf { it.isNotBlank() })
                 servers.clear()
                 servers.addAll(store.list())
                 token.value = ""
