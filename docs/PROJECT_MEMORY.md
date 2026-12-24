@@ -1,21 +1,25 @@
-# Persistent project-scoped memory
+# حافظه و دانش پایدار پروژه‌ای
 
-## Implementation
+## ذخیره‌سازی و رمزنگاری
+`EncryptedProjectMemoryStore` از SQLite و Android Keystore AES-256-GCM استفاده می‌کند.
+- دامنهٔ پروژه با شرط دقیق `project_id` محدود می‌شود.
+- یادداشت می‌تواند بین دستیارهای همان پروژه مشترک باشد یا با `assistant_id` به یک دستیار تخصصی تعلق بگیرد.
+- AAD رمزنگاری شناسهٔ پروژه، دستیار، رکورد، دسته و حساسیت را به متن رمز‌شده متصل می‌کند.
+- مهاجرت نسخهٔ ۴، رکوردهای قدیمی را ارتقا و با AAD جدید دوباره رمزگذاری می‌کند؛ رکوردهای قدیمی به‌صورت مشترک باقی می‌مانند.
+- `listForAssistant(projectId, assistantId)` فقط یادداشت‌های مشترک همان پروژه و یادداشت‌های همان دستیار را برمی‌گرداند.
 
-`EncryptedProjectMemoryStore` uses Android SQLite for durable records and Android Keystore AES-256-GCM for each memory payload.
+## دانش اسناد
+`ProjectDocumentStore` متن استخراج‌شدهٔ اسناد را با AES-GCM ذخیره می‌کند. `searchRelevantProject` جست‌وجوی واژه‌محور محدود به پروژه را انجام می‌دهد و چند سند مرتبط را برای زمینهٔ مدل برمی‌گرداند. متن سند به‌عنوان دادهٔ مرجع علامت‌گذاری می‌شود، نه دستور قابل‌اجرا.
 
-- Project memories are queried with an exact `project_id = ?` scope.
-- Global memories are stored separately as SQL NULL and read only through `listGlobal`.
-- Project IDs, record IDs, categories, sensitivity and content sizes are validated.
-- SQL parameters are bound; content is not interpolated into SQL.
-- Associated authenticated data binds ciphertext to record ID, project, category and sensitivity to detect record swapping.
-- The database stores metadata plus ciphertext, not plaintext memory content.
-- Reads are bounded and ordered newest-first.
+ورودی TXT، Markdown، PDF متنی، DOCX و XLSX پشتیبانی می‌شود. PDF اسکن‌شده همچنان به OCR نیاز دارد و در این مرحله پشتیبانی نمی‌شود.
 
-## Not yet connected
+## تزریق زمینه
+`ProjectKnowledgeContextBuilder` زمینه را برای پروژه و دستیار مشخص می‌سازد:
+- حافظهٔ حساس را به مدل نمی‌فرستد.
+- حافظهٔ مشترک پروژه را با حافظهٔ مختص دستیار انتخاب‌شده ترکیب می‌کند.
+- اسناد مرتبط را فقط از مخزن اسناد همان پروژه بازیابی می‌کند.
+- تعداد رکوردها و اندازهٔ متن تزریق‌شده را محدود می‌کند.
+- هر دستیار تخصصی در اجرای هماهنگ‌شده، زمینهٔ خودش را دریافت می‌کند؛ مرحلهٔ جمع‌بندی زمینهٔ دستیار عمومی را می‌گیرد.
 
-Memory is not yet automatically extracted from conversations, summarized, or injected into model prompts. Consent, retention, edit/forget controls and conversation-history persistence are separate UI/integration work.
-
-## Key-loss behavior
-
-If Android Keystore key material is removed or invalidated, encrypted records cannot be decrypted. This implementation fails closed and does not silently delete or reset the database.
+## محدودیت‌ها
+استخراج خودکار حافظه از مکالمه، خلاصه‌سازی خودکار و OCR هنوز فعال نیستند. ثبت یادداشت همچنان با اقدام صریح کاربر انجام می‌شود. از دست رفتن یا نامعتبر شدن کلید Keystore باعث شکست بسته‌خوانی می‌شود؛ داده‌ها بی‌صدا حذف یا بازنشانی نمی‌شوند.
