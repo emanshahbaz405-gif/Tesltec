@@ -59,6 +59,7 @@ class DocxDocumentImporter(private val context: Context) {
 
 object DocxTextExtractor {
     private const val MAX_XML_BYTES = 20 * 1024 * 1024
+    private const val MAX_UNCOMPRESSED_BYTES = 40 * 1024 * 1024
     private const val MAX_TEXT_CHARS = 2_000_000
 
     fun extract(docxBytes: ByteArray): String {
@@ -71,27 +72,33 @@ object DocxTextExtractor {
 
         var documentXml: ByteArray? = null
         var hasContentTypes = false
+        var expandedTotal = 0
         ZipInputStream(ByteArrayInputStream(docxBytes)).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                when (entry.name) {
-                    "[Content_Types].xml" -> hasContentTypes = true
-                    "word/document.xml" -> {
-                        val output = ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        var total = 0
-                        while (true) {
-                            val count = zip.read(buffer)
-                            if (count < 0) break
-                            total += count
-                            require(total <= MAX_XML_BYTES) {
-                                "بخش اصلی DOCX از حد مجاز ۲۰ مگابایت بیشتر است."
-                            }
-                            output.write(buffer, 0, count)
+                val isContentTypes = entry.name == "[Content_Types].xml"
+                val isDocument = entry.name == "word/document.xml"
+                if (isContentTypes) hasContentTypes = true
+                if (isDocument) require(documentXml == null) { "بخش اصلی DOCX تکراری است." }
+                val output = if (isDocument) ByteArrayOutputStream() else null
+                val buffer = ByteArray(8192)
+                var entryBytes = 0
+                while (true) {
+                    val count = zip.read(buffer)
+                    if (count < 0) break
+                    entryBytes += count
+                    expandedTotal += count
+                    require(expandedTotal <= MAX_UNCOMPRESSED_BYTES) {
+                        "محتوای بازشده DOCX از سقف ایمنی بیشتر است."
+                    }
+                    if (isDocument) {
+                        require(entryBytes <= MAX_XML_BYTES) {
+                            "بخش اصلی DOCX از حد مجاز ۲۰ مگابایت بیشتر است."
                         }
-                        documentXml = output.toByteArray()
+                        output!!.write(buffer, 0, count)
                     }
                 }
+                if (isDocument) documentXml = output!!.toByteArray()
                 zip.closeEntry()
             }
         }
