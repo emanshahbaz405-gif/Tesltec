@@ -149,7 +149,7 @@ class ProjectDocumentStore(context: Context) :
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val IV_BYTES = 12
         private const val TAG_BITS = 128
-        private const val MAX_BYTES = 2 * 1024 * 1024
+        private const val MAX_BYTES = 20 * 1024 * 1024
         private const val MAX_TEXT_CHARS = 2_000_000
     }
 }
