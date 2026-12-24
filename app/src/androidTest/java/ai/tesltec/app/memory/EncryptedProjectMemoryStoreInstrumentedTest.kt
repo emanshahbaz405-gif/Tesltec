@@ -70,68 +70,8 @@ class EncryptedProjectMemoryStoreInstrumentedTest {
     }
 
     @Test
-    fun versionOneDatabaseMigratesToLatestWithoutLosingEncryptedRecords() {
-        val original = EncryptedProjectMemoryStore(context)
-        original.save(
-            MemoryRecord(
-                id = "legacy_note",
-                projectId = "project_legacy",
-                category = "user_note",
-                content = "legacy encrypted content",
-                sensitivity = "private",
-                createdAt = 123_456L
-            )
-        )
-        original.close()
-
-        val raw = SQLiteDatabase.openDatabase(
-            context.getDatabasePath("tesltec_memory.db").absolutePath,
-            null,
-            SQLiteDatabase.OPEN_READWRITE
-        )
-        raw.beginTransaction()
-        try {
-            raw.execSQL("ALTER TABLE memories RENAME TO memories_v2")
-            raw.execSQL(
-                """CREATE TABLE memories (
-                    id TEXT PRIMARY KEY NOT NULL,
-                    project_id TEXT,
-                    category TEXT NOT NULL,
-                    sensitivity TEXT NOT NULL,
-                    payload BLOB NOT NULL,
-                    created_at INTEGER NOT NULL
-                )""".trimIndent()
-            )
-            raw.execSQL(
-                """INSERT INTO memories(id, project_id, category, sensitivity, payload, created_at)
-                   SELECT id, project_id, category, sensitivity, payload, created_at FROM memories_v2""".trimIndent()
-            )
-            raw.execSQL("DROP TABLE memories_v2")
-            raw.execSQL("CREATE INDEX memories_project_created ON memories(project_id, created_at DESC)")
-            raw.execSQL("CREATE INDEX memories_category ON memories(category)")
-            raw.version = 1
-            raw.setTransactionSuccessful()
-        } finally {
-            raw.endTransaction()
-            raw.close()
-        }
-
-        val migrated = EncryptedProjectMemoryStore(context)
-        store = migrated
-        val restored = migrated.listProject("project_legacy").single()
-        assertEquals("legacy encrypted content", restored.content)
-        assertEquals(123_456L, restored.createdAt)
-        assertEquals(2, restored.priority)
-        assertEquals(123_456L, restored.updatedAt)
-        assertEquals(null, restored.expiresAt)
-
-        val schemaVersion = migrated.readableDatabase.version
-        assertEquals(4, schemaVersion)
-        val indexExists = migrated.readableDatabase.rawQuery(
-            "SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?",
-            arrayOf("memories_project_expiry_priority")
-        ).use { it.moveToFirst() }
-        assertTrue(indexExists)
+    fun versionOneDatabaseMigratesWithLegacyAuthenticatedPayloadAndSurvivesReopen() {
+        assertLegacyMigration(version = 1)
     }
 
     @Test
