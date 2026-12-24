@@ -62,6 +62,7 @@ import ai.tesltec.app.chat.ConversationStore
 import ai.tesltec.app.chat.ConversationSummary
 import ai.tesltec.app.chat.StoredChatMessage
 import ai.tesltec.app.security.AndroidApiKeyVault
+import ai.tesltec.app.connectors.McpServerManager
 import ai.tesltec.app.memory.EncryptedProjectMemoryStore
 import ai.tesltec.app.tools.ToolAuditStore
 import ai.tesltec.app.tools.ProjectMemoryListTool
@@ -501,6 +502,8 @@ private fun TesltecApp(activity: ComponentActivity) {
                 if (showTools.value) {
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            McpServerManager(context, vault, toolRegistry) { message -> toolResult.value = message }
+                            Divider(color = Color(0xFF315064))
                             Text("Registry ابزارها", color = Cyan, fontWeight = FontWeight.SemiBold)
                             toolRegistry.list().forEach { descriptor ->
                                 Text(
