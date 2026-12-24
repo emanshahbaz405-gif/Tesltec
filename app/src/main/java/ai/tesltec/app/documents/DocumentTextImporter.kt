@@ -27,14 +27,19 @@ object DocumentTextFormat {
         displayName.substringAfterLast('.', "").equals("pdf", ignoreCase = true) ||
             mimeType.lowercase() in setOf("application/pdf", "application/x-pdf")
 
+    fun isDocx(displayName: String, mimeType: String): Boolean =
+        displayName.substringAfterLast('.', "").equals("docx", ignoreCase = true) ||
+            mimeType.lowercase() == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
     fun isSupported(displayName: String, mimeType: String): Boolean =
-        isTextSupported(displayName, mimeType) || isPdf(displayName, mimeType)
+        isTextSupported(displayName, mimeType) || isPdf(displayName, mimeType) || isDocx(displayName, mimeType)
 
     fun normalizeMime(displayName: String, mimeType: String): String =
         when (displayName.substringAfterLast('.', "").lowercase()) {
             "md" -> "text/markdown"
             "txt" -> "text/plain"
             "pdf" -> "application/pdf"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             else -> mimeType.lowercase().ifBlank { "application/octet-stream" }
         }
 }
