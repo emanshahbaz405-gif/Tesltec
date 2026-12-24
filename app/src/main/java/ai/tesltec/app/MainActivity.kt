@@ -135,7 +135,7 @@ private fun assistantToolInstructions(activeProjectId: String, descriptors: List
             descriptor.id == "project_memory.save_note" -> "project_id و content"
             else -> "پارامترها مطابق قرارداد ابزار"
         }
-        val description = descriptor.description.orEmpty().replace("\\n", " ").replace("\\r", " ").take(300)
+        val description = descriptor.description.orEmpty().replace("\n", " ").replace("\r", " ").take(300)
         "- ${descriptor.id}: ${descriptor.title}؛ توضیح ابزار: $description؛ پارامترها: $schema؛ سطح خطر: ${descriptor.risk.name}"
     }
     return """
