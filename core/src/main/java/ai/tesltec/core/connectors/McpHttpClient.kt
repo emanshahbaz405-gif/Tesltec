@@ -140,7 +140,7 @@ class McpHttpClient(
                 line.isEmpty() -> parseEvent()?.let { return it }
                 line.startsWith(":") -> Unit
                 line.startsWith("data:") -> {
-                    if (data.isNotEmpty()) data.append('\\n')
+                    if (data.isNotEmpty()) data.append('\n')
                     data.append(line.substringAfter(":").trimStart())
                 }
             }
