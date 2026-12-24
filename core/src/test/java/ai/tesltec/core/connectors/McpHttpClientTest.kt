@@ -54,6 +54,8 @@ class McpHttpClientTest {
             val tools = client.listTools()
             assertEquals("lookup", tools.getJSONObject(0).getString("name"))
             assertTrue(tools.getJSONObject(0).getJSONObject("annotations").getBoolean("readOnlyHint"))
+            val toolResult = client.callTool("lookup", JSONObject().put("query", "test"))
+            assertEquals(3, toolResult.getInt("id"))
 
             val initializeRequest = server.takeRequest()
             assertEquals("POST", initializeRequest.method)
@@ -63,6 +65,8 @@ class McpHttpClientTest {
             val listRequest = server.takeRequest()
             assertEquals("session-123", listRequest.getHeader("Mcp-Session-Id"))
             assertEquals("2025-03-26", listRequest.getHeader("MCP-Protocol-Version"))
+            val toolRequest = server.takeRequest()
+            assertEquals("tools/call", JSONObject(toolRequest.body.readUtf8()).getString("method"))
         } finally {
             server.shutdown()
         }
