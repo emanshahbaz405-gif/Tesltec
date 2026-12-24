@@ -75,4 +75,30 @@ class ProjectDocumentStoreInstrumentedTest {
         assertTrue(store.delete(first.id, "project_alpha"))
         assertTrue(store.listProject("project_alpha").isEmpty())
     }
+    @Test
+    fun missingKeystoreKeyFailsClosedWithoutDeletingEncryptedDocument() {
+        store.save("project_alpha", document("encrypted document must remain"))
+        store.close()
+
+        val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        keyStore.deleteEntry("tesltec.documents.payload.v1")
+
+        store = ProjectDocumentStore(context)
+        org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            store.listProject("project_alpha")
+        }
+        val keyStoreAfterFailure = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        assertFalse(keyStoreAfterFailure.containsAlias("tesltec.documents.payload.v1"))
+
+        val raw = android.database.sqlite.SQLiteDatabase.openDatabase(
+            context.getDatabasePath("tesltec_documents.db").absolutePath,
+            null,
+            android.database.sqlite.SQLiteDatabase.OPEN_READONLY
+        )
+        val count = raw.rawQuery("SELECT COUNT(*) FROM documents", null)
+            .use { cursor -> check(cursor.moveToFirst()); cursor.getInt(0) }
+        raw.close()
+        assertEquals(1, count)
+    }
+
 }

@@ -251,9 +251,11 @@ class EncryptedProjectMemoryStoreInstrumentedTest {
 
         val reopened = EncryptedProjectMemoryStore(context)
         store = reopened
-        assertThrows(Exception::class.java) {
+        assertThrows(IllegalStateException::class.java) {
             reopened.listProject("project_alpha")
         }
+        val keyStoreAfterFailure = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        assertFalse(keyStoreAfterFailure.containsAlias("tesltec.memory.payload.v1"))
 
         val raw = SQLiteDatabase.openDatabase(
             context.getDatabasePath("tesltec_memory.db").absolutePath,

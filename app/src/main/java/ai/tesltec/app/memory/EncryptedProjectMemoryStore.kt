@@ -236,6 +236,9 @@ class EncryptedProjectMemoryStore(context: Context) :
     private fun memoryKey(): SecretKey {
         val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        check(!hasStoredRecords()) {
+            "کلید رمزنگاری حافظه در Android Keystore موجود نیست؛ رکوردهای رمز‌شده حفظ شده‌اند و برای جلوگیری از بازنویسی، ذخیره‌سازی متوقف شد."
+        }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(
@@ -250,6 +253,10 @@ class EncryptedProjectMemoryStore(context: Context) :
         )
         return generator.generateKey()
     }
+
+
+    private fun hasStoredRecords(): Boolean =
+        readableDatabase.rawQuery("SELECT 1 FROM memories LIMIT 1", null).use { it.moveToFirst() }
 
     companion object {
         private const val DATABASE_NAME = "tesltec_memory.db"

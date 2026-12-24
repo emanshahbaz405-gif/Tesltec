@@ -159,6 +159,9 @@ class ProjectDocumentStore(context: Context) :
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        check(!hasStoredDocuments()) {
+            "کلید رمزنگاری اسناد در Android Keystore موجود نیست؛ اسناد رمز‌شده حفظ شده‌اند و برای جلوگیری از بازنویسی، ذخیره‌سازی متوقف شد."
+        }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(KeyGenParameterSpec.Builder(KEY_ALIAS,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
@@ -167,6 +170,10 @@ class ProjectDocumentStore(context: Context) :
             .setRandomizedEncryptionRequired(true).build())
         return generator.generateKey()
     }
+
+
+    private fun hasStoredDocuments(): Boolean =
+        readableDatabase.rawQuery("SELECT 1 FROM documents LIMIT 1", null).use { it.moveToFirst() }
 
     private fun validateProject(id: String) {
         require(id.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { "شناسه پروژه نامعتبر است." }

@@ -28,7 +28,7 @@ object MemoryProposalExtractor {
     private val sensitivePatterns = listOf(
         Regex("""(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}"""),
         Regex("""(?<!\d)(?:\+?\d[\d\s()-]{8,}\d)(?!\d)"""),
-        Regex("""(?i)\b(password|passcode|secret|access token|api[ _-]?key|credit card|bank account|national id|medical|diagnosis|medication|health condition|diabetes|cancer|asthma|depression|anxiety|disability|pregnan\w*|religion|ethnicity|race|sexual orientation|politic\w*|criminal record|union membership|home address|street address|current address|home location|precise location)\b"""),
+        Regex("""(?i)\b(password|passcode|secret|access token|api[ _-]?key|credit card|bank account|national id|medical|health|diagnosis|medication|health condition|diabetes|cancer|asthma|depression|anxiety|disability|pregnan\w*|religion|ethnicity|race|sexual orientation|politic\w*|criminal record|union membership|home address|street address|current address|home location|precise location)\b"""),
         Regex("""رمز عبور|گذرواژه|رمز یکبار مصرف|شماره کارت|شماره حساب|کد ملی|شماره تلفن|شماره موبایل|آدرس خانه|نشانی خانه|آدرس محل سکونت|نشانی محل سکونت|موقعیت دقیق|بیماری|دارو|تشخیص پزشکی|اطلاعات سلامت|دیابت|سرطان|آسم|افسردگی|اضطراب|بارداری|معلولیت|مذهب|دین|قومیت|نژاد|گرایش جنسی|وابستگی سیاسی|عضویت حزبی|سابقه کیفری""")
     )
 
