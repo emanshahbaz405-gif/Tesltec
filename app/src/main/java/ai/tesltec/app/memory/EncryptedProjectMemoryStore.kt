@@ -124,8 +124,7 @@ class EncryptedProjectMemoryStore(context: Context) :
         return readScoped(
             "project_id = ? AND (assistant_id IS NULL OR assistant_id = ?)",
             arrayOf(projectId, assistantId), limit,
-            "CASE WHEN assistant_id = ? THEN 0 ELSE 1 END, priority ASC, updated_at DESC",
-            arrayOf(assistantId)
+            "assistant_id IS NULL ASC, priority ASC, updated_at DESC"
         )
     }
 
@@ -152,8 +151,7 @@ class EncryptedProjectMemoryStore(context: Context) :
 
     private fun readScoped(
         where: String, args: Array<String>, limit: Int,
-        orderBy: String = "priority ASC, updated_at DESC",
-        orderArgs: Array<String> = emptyArray()
+        orderBy: String = "priority ASC, updated_at DESC"
     ): List<MemoryRecord> {
         require(limit in 1..MAX_LIMIT) { "محدوده تعداد نتایج معتبر نیست." }
         val scopedWhere = "($where) AND (expires_at IS NULL OR expires_at > ?)"
@@ -162,7 +160,7 @@ class EncryptedProjectMemoryStore(context: Context) :
         readableDatabase.query(
             "memories",
             arrayOf("id", "project_id", "assistant_id", "category", "sensitivity", "payload", "priority", "created_at", "updated_at", "expires_at"),
-            scopedWhere, scopedArgs, null, null, orderBy, orderArgs, limit.toString()
+            scopedWhere, scopedArgs, null, null, orderBy, limit.toString()
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 val id = cursor.getString(0)
