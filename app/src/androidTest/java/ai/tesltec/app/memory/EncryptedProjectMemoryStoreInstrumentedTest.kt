@@ -170,4 +170,131 @@ class EncryptedProjectMemoryStoreInstrumentedTest {
         assertEquals(1, db.deleteExpired(now = 2L))
         assertEquals(listOf("active_note"), db.listProject("project_alpha").map { it.id })
     }
+
+    @Test
+    fun versionTwoDatabaseMigratesWithLegacyAuthenticatedPayloadAndSurvivesReopen() {
+        assertLegacyMigration(version = 2)
+    }
+
+    @Test
+    fun versionThreeDatabaseMigratesWithLegacyAuthenticatedPayloadAndSurvivesReopen() {
+        assertLegacyMigration(version = 3)
+    }
+
+    private fun assertLegacyMigration(version: Int) {
+        context.deleteDatabase("tesltec_memory.db")
+        val seeded = EncryptedProjectMemoryStore(context)
+        seeded.save(
+            MemoryRecord(
+                id = "legacy_v${version}_note",
+                projectId = "project_legacy",
+                category = "user_note",
+                content = "legacy v${version} authenticated payload",
+                sensitivity = "private",
+                priority = 3,
+                createdAt = 456_789L,
+                expiresAt = null
+            )
+        )
+        seeded.close()
+
+        val raw = SQLiteDatabase.openDatabase(
+            context.getDatabasePath("tesltec_memory.db").absolutePath,
+            null,
+            SQLiteDatabase.OPEN_READWRITE
+        )
+        raw.beginTransaction()
+        try {
+            val row = raw.rawQuery(
+                "SELECT id, project_id, category, sensitivity, payload FROM memories WHERE id = ?",
+                arrayOf("legacy_v${version}_note")
+            ).use { cursor ->
+                check(cursor.moveToFirst())
+                arrayOf(
+                    cursor.getString(0),
+                    cursor.getString(1),
+                    cursor.getString(2),
+                    cursor.getString(3),
+                    cursor.getBlob(4)
+                )
+            }
+            val id = row[0] as String
+            val projectId = row[1] as String
+            val category = row[2] as String
+            val sensitivity = row[3] as String
+            val currentPayload = row[4] as ByteArray
+            val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val key = keyStore.getKey("tesltec.memory.payload.v1", null) as javax.crypto.SecretKey
+            val decrypt = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            decrypt.init(
+                javax.crypto.Cipher.DECRYPT_MODE,
+                key,
+                javax.crypto.spec.GCMParameterSpec(128, currentPayload.copyOfRange(0, 12))
+            )
+            decrypt.updateAAD("$id|$projectId|SHARED|$category|$sensitivity".toByteArray(Charsets.UTF_8))
+            val plain = decrypt.doFinal(currentPayload.copyOfRange(12, currentPayload.size))
+            val encrypt = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            encrypt.init(javax.crypto.Cipher.ENCRYPT_MODE, key)
+            encrypt.updateAAD("$id|$projectId|$category|$sensitivity".toByteArray(Charsets.UTF_8))
+            val legacyPayload = encrypt.iv + encrypt.doFinal(plain)
+
+            raw.execSQL("ALTER TABLE memories RENAME TO memories_current")
+            val columns = if (version == 1) {
+                """id TEXT PRIMARY KEY NOT NULL, project_id TEXT, category TEXT NOT NULL,
+                   sensitivity TEXT NOT NULL, payload BLOB NOT NULL, created_at INTEGER NOT NULL"""
+            } else {
+                """id TEXT PRIMARY KEY NOT NULL, project_id TEXT, category TEXT NOT NULL,
+                   sensitivity TEXT NOT NULL, payload BLOB NOT NULL, created_at INTEGER NOT NULL,
+                   priority INTEGER NOT NULL DEFAULT 2, updated_at INTEGER NOT NULL DEFAULT 0,
+                   expires_at INTEGER"""
+            }
+            raw.execSQL("CREATE TABLE memories ($columns)")
+            if (version == 1) {
+                raw.execSQL(
+                    """INSERT INTO memories(id, project_id, category, sensitivity, payload, created_at)
+                       SELECT id, project_id, category, sensitivity, created_at FROM memories_current""".trimIndent()
+                )
+                raw.execSQL("CREATE INDEX memories_project_created ON memories(project_id, created_at DESC)")
+            } else {
+                raw.execSQL(
+                    """INSERT INTO memories(id, project_id, category, sensitivity, payload, created_at, priority, updated_at, expires_at)
+                       SELECT id, project_id, category, sensitivity, payload, created_at, priority, updated_at, expires_at
+                       FROM memories_current""".trimIndent()
+                )
+                raw.execSQL("CREATE INDEX memories_project_priority ON memories(project_id, priority, updated_at DESC)")
+                raw.execSQL("CREATE INDEX memories_expiry ON memories(expires_at)")
+                if (version == 3) {
+                    raw.execSQL("CREATE INDEX memories_project_expiry_priority ON memories(project_id, expires_at, priority, updated_at DESC)")
+                }
+            }
+            raw.execSQL("CREATE INDEX memories_category ON memories(category)")
+            raw.execSQL(
+                "UPDATE memories SET payload = ? WHERE id = ?",
+                arrayOf(legacyPayload, id)
+            )
+            raw.execSQL("DROP TABLE memories_current")
+            raw.version = version
+            raw.setTransactionSuccessful()
+        } finally {
+            raw.endTransaction()
+            raw.close()
+        }
+
+        val migrated = EncryptedProjectMemoryStore(context)
+        store = migrated
+        val restored = migrated.listProject("project_legacy").single()
+        assertEquals("legacy v${version} authenticated payload", restored.content)
+        assertEquals(456_789L, restored.createdAt)
+        assertEquals(3, restored.priority)
+        assertEquals(null, restored.assistantId)
+        assertEquals(4, migrated.readableDatabase.version)
+        migrated.close()
+
+        val reopened = EncryptedProjectMemoryStore(context)
+        store = reopened
+        assertEquals(
+            "legacy v${version} authenticated payload",
+            reopened.listProject("project_legacy").single().content
+        )
+    }
 }
