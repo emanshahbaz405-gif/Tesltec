@@ -60,9 +60,9 @@ fun DocumentsPanel(projectId: String) {
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("اسناد پروژه", color = Color(0xFF55D8F2))
-            Text("مرحلهٔ فعلی: TXT، Markdown و PDF متنی؛ PDF تا ۲۰ مگابایت و ۳۰۰ صفحه. فایل اسکن‌شده فعلاً به OCR نیاز دارد.", color = Color.LightGray, fontSize = 11.sp)
+            Text("مرحلهٔ فعلی: TXT، Markdown، PDF متنی و DOCX؛ PDF اسکن‌شده به OCR نیاز دارد. DOCX با حفظ ترتیب پاراگراف‌ها و متن جدول‌ها استخراج می‌شود.", color = Color.LightGray, fontSize = 11.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { picker.launch(arrayOf("application/pdf", "text/plain", "text/markdown", "text/x-markdown", "application/octet-stream")) }) {
+                Button(onClick = { picker.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain", "text/markdown", "text/x-markdown", "application/octet-stream")) }) {
                     Text("افزودن فایل")
                 }
                 Button(onClick = { refresh() }) { Text("به‌روزرسانی") }
