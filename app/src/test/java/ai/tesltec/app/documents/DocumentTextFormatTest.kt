@@ -16,8 +16,9 @@ class DocumentTextFormatTest {
         assertTrue(DocumentTextFormat.isSupported("README", "text/x-markdown"))
     }
 
-    @Test fun rejectsUnsupportedFormatsUntilTheirParserIsAdded() {
-        assertFalse(DocumentTextFormat.isSupported("scan.pdf", "application/pdf"))
+    @Test fun recognizesPdfAndContinuesToRejectFormatsWithoutAParser() {
+        assertTrue(DocumentTextFormat.isSupported("manual.PDF", "application/pdf"))
+        assertTrue(DocumentTextFormat.isSupported("manual.pdf", "application/octet-stream"))
         assertFalse(DocumentTextFormat.isSupported("sheet.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
     }
 
