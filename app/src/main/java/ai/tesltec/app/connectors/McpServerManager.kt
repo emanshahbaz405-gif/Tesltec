@@ -52,8 +52,7 @@ fun McpServerManager(
     val connecting = remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val clients = remember { mutableMapOf<String, McpHttpClient>() }
-    val registered = remember { mutableSetOf<String>() }
-
+    
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("اتصال سرورهای MCP")
         OutlinedTextField(value = serverName.value, onValueChange = { serverName.value = it.take(80) },
@@ -103,6 +102,7 @@ fun McpServerManager(
                                         client.listTools()
                                     }
                                     val names = mutableListOf<String>()
+                                    val discoveredIds = mutableSetOf<String>()
                                     for (index in 0 until tools.length()) {
                                         val item = tools.optJSONObject(index) ?: continue
                                         val name = item.optString("name").takeIf { it.isNotBlank() && it.length <= 128 } ?: continue
@@ -121,13 +121,15 @@ fun McpServerManager(
                                             description = item.optString("description").take(1000).ifBlank { null },
                                             inputSchemaJson = item.optJSONObject("inputSchema")?.toString()?.take(6000) ?: "{}"
                                         )
-                                        if (registered.add(registryId)) {
-                                            registry.register(DiscoveredMcpTool(descriptor, name, client))
-                                        }
+                                        discoveredIds += registryId
+                                        registry.registerOrReplace(DiscoveredMcpTool(descriptor, name, client))
                                         val description = item.optString("description").take(240)
                                         names += "${name} · " + (if (readOnly) "فقط‌خواندنی" else "نیازمند تأیید") +
                                             if (description.isNotBlank()) " · $description" else ""
                                     }
+                                    registry.list()
+                                        .filter { it.id.startsWith("mcp_${server.id}_") && it.id !in discoveredIds }
+                                        .forEach { registry.unregister(it.id) }
                                     discovered.clear()
                                     discovered.addAll(names)
                                     onStatus("اتصال برقرار شد؛ ${names.size} ابزار کشف و به Registry افزوده شد.")
@@ -139,7 +141,13 @@ fun McpServerManager(
                             }
                         }) { Text("اتصال و کشف ابزارها") }
                         Button(onClick = {
-                            runCatching { store.remove(server.id); servers.remove(server); clients.remove(server.id) }
+                            runCatching {
+                                registry.list().filter { it.id.startsWith("mcp_${server.id}_") }
+                                    .forEach { registry.unregister(it.id) }
+                                store.remove(server.id)
+                                servers.remove(server)
+                                clients.remove(server.id)
+                            }
                                 .onSuccess { onStatus("سرور و اطلاعات محرمانه آن حذف شد.") }
                                 .onFailure { onStatus(it.message ?: "حذف سرور ناموفق بود.") }
                         }) { Text("حذف") }
