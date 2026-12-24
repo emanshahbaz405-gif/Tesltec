@@ -17,11 +17,18 @@ data class ImportedTextDocument(
 )
 
 object DocumentTextFormat {
-    fun isSupported(displayName: String, mimeType: String): Boolean {
+    fun isTextSupported(displayName: String, mimeType: String): Boolean {
         val extension = displayName.substringAfterLast('.', "").lowercase()
-        return extension in setOf("txt", "md", "pdf") ||
-            mimeType.lowercase() in setOf("text/plain", "text/markdown", "text/x-markdown", "application/pdf", "application/x-pdf")
+        return extension in setOf("txt", "md") ||
+            mimeType.lowercase() in setOf("text/plain", "text/markdown", "text/x-markdown")
     }
+
+    fun isPdf(displayName: String, mimeType: String): Boolean =
+        displayName.substringAfterLast('.', "").equals("pdf", ignoreCase = true) ||
+            mimeType.lowercase() in setOf("application/pdf", "application/x-pdf")
+
+    fun isSupported(displayName: String, mimeType: String): Boolean =
+        isTextSupported(displayName, mimeType) || isPdf(displayName, mimeType)
 
     fun normalizeMime(displayName: String, mimeType: String): String =
         when (displayName.substringAfterLast('.', "").lowercase()) {
@@ -40,7 +47,7 @@ class DocumentTextImporter(private val resolver: ContentResolver) {
         }
         val displayName = metadata?.take(160)?.takeIf { it.isNotBlank() }
             ?: uri.lastPathSegment?.substringAfterLast('/')?.take(160) ?: "document"
-        require(DocumentTextFormat.isSupported(displayName, mime)) {
+        require(DocumentTextFormat.isTextSupported(displayName, mime)) {
             "در این مرحله فقط فایل‌های TXT و Markdown پشتیبانی می‌شوند."
         }
         val bytes = resolver.openInputStream(uri)?.use { input ->
