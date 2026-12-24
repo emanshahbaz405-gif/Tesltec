@@ -84,7 +84,7 @@ val prepareOcrModels = tasks.register("prepareOcrModels") {
                 runCatching { sha256(destination) }.getOrNull() != expectedSha256
             ) {
                 val temporary = File(tessdataDir, "$name.download")
-                val url = URL("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$TESSDATA_FAST_REVISION/$name")
+                val url = URL("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$tessdataFastRevision/$name")
                 val connection = url.openConnection().apply {
                     connectTimeout = 30_000
                     readTimeout = 90_000
