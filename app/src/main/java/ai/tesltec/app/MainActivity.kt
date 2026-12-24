@@ -230,27 +230,26 @@ private fun TesltecApp(activity: ComponentActivity) {
     val assistantRunStore = remember { AssistantRunStore(context) }
     val assistantCoordinator = remember { AssistantCoordinator() }
     val toolAuditStore = remember { ToolAuditStore(context) }
+    val preferences = remember { context.getSharedPreferences("tesltec_chat_settings", 0) }
+    val memoryPreferences = remember { context.getSharedPreferences("tesltec_memory_consent", 0) }
+    val activeProjectId = remember { mutableStateOf(preferences.getString("active_project", "personal") ?: "personal") }
+    val assistantId = remember { mutableStateOf("general") }
     val toolRegistry = remember {
         ToolRegistry().apply {
             val github = GitHubReadOnlyConnector(vault)
             register(GitHubCurrentUserTool(github))
             register(GitHubRepositoryLookupTool(github))
-            register(ProjectMemoryListTool(projectMemory))
-            register(ProjectMemorySaveTool(projectMemory))
+            register(ProjectMemoryListTool(projectMemory, { activeProjectId.value }, { assistantId.value }))
+            register(ProjectMemorySaveTool(projectMemory, { activeProjectId.value }, { assistantId.value }))
         }
     }
     val assistantProfiles = remember { mutableStateListOf<AssistantProfileRecord>().apply { addAll(assistantStore.list()) } }
     val scope = rememberCoroutineScope()
-    val preferences = remember { context.getSharedPreferences("tesltec_chat_settings", 0) }
-    val memoryPreferences = remember { context.getSharedPreferences("tesltec_memory_consent", 0) }
-    val activeProjectId = remember { mutableStateOf(preferences.getString("active_project", "personal") ?: "personal") }
-
     val provider = remember { mutableStateOf(runCatching { ProviderKind.valueOf(preferences.getString("provider", "OPENAI")!!) }.getOrDefault(ProviderKind.OPENAI)) }
     val model = remember { mutableStateOf(preferences.getString("model", "gpt-4.1-mini") ?: "gpt-4.1-mini") }
     val endpoint = remember { mutableStateOf(preferences.getString("endpoint_${provider.value.name}", if (provider.value == ProviderKind.OPENAI_COMPATIBLE) preferences.getString("endpoint", "") else "") ?: "") }
     val apiKeyInput = remember { mutableStateOf("") }
     val confirmDeleteProviderKey = remember { mutableStateOf(false) }
-    val assistantId = remember { mutableStateOf("general") }
     val autoCoordinate = remember { mutableStateOf(preferences.getBoolean("auto_coordinate", false)) }
     val draft = remember { mutableStateOf("") }
     val busy = remember { mutableStateOf(false) }
