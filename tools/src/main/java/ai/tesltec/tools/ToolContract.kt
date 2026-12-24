@@ -10,6 +10,8 @@ data class ToolDescriptor(
     val title: String,
     val risk: RiskLevel,
     val requiresUserApproval: Boolean = risk != RiskLevel.READ_ONLY,
+    val description: String? = null,
+    val inputSchemaJson: String? = null,
 )
 
 interface TesltecTool {
