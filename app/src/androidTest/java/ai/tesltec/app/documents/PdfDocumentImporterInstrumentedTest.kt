@@ -16,6 +16,7 @@ class PdfDocumentImporterInstrumentedTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     private fun createPdf(withText: Boolean): ByteArray {
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(context)
         val output = ByteArrayOutputStream()
         PDDocument().use { document ->
             val page = PDPage()
