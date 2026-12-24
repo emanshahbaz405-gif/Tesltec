@@ -22,6 +22,7 @@ class EncryptedProjectMemoryStore(context: Context) :
             """CREATE TABLE memories (
                 id TEXT PRIMARY KEY NOT NULL,
                 project_id TEXT,
+                assistant_id TEXT,
                 category TEXT NOT NULL,
                 sensitivity TEXT NOT NULL,
                 payload BLOB NOT NULL,
@@ -33,6 +34,7 @@ class EncryptedProjectMemoryStore(context: Context) :
         )
         db.execSQL("CREATE INDEX memories_project_priority ON memories(project_id, priority, updated_at DESC)")
         db.execSQL("CREATE INDEX memories_category ON memories(category)")
+        db.execSQL("CREATE INDEX memories_project_assistant ON memories(project_id, assistant_id, priority, updated_at DESC)")
         db.execSQL("CREATE INDEX memories_expiry ON memories(expires_at)")
     }
 
@@ -47,11 +49,26 @@ class EncryptedProjectMemoryStore(context: Context) :
             db.execSQL("CREATE INDEX IF NOT EXISTS memories_expiry ON memories(expires_at)")
         }
         if (oldVersion < 3) {
-            // Supports project-scoped expiry filtering without rewriting encrypted payloads.
-            db.execSQL(
-                "CREATE INDEX IF NOT EXISTS memories_project_expiry_priority " +
-                    "ON memories(project_id, expires_at, priority, updated_at DESC)"
-            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS memories_project_expiry_priority ON memories(project_id, expires_at, priority, updated_at DESC)")
+        }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE memories ADD COLUMN assistant_id TEXT")
+            val rows = mutableListOf<Triple<String, ByteArray, ByteArray>>()
+            db.query("memories", arrayOf("id", "project_id", "category", "sensitivity", "payload"),
+                null, null, null, null, null).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val id = cursor.getString(0)
+                    val projectId = if (cursor.isNull(1)) null else cursor.getString(1)
+                    val category = cursor.getString(2)
+                    val sensitivity = cursor.getString(3)
+                    val plain = decrypt(cursor.getBlob(4), legacyAssociatedData(id, projectId, category, sensitivity))
+                    rows += Triple(id, plain, associatedData(id, projectId, null, category, sensitivity))
+                }
+            }
+            rows.forEach { (id, plain, aad) ->
+                db.update("memories", ContentValues().apply { put("payload", encrypt(plain, aad)) }, "id = ?", arrayOf(id))
+            }
+            db.execSQL("CREATE INDEX IF NOT EXISTS memories_project_assistant ON memories(project_id, assistant_id, priority, updated_at DESC)")
         }
     }
 
@@ -72,11 +89,12 @@ class EncryptedProjectMemoryStore(context: Context) :
             }
         }
         val createdAt = record.createdAt.takeIf { it > 0L } ?: existing ?: now
-        val aad = associatedData(record.id, record.projectId, record.category, record.sensitivity)
+        val aad = associatedData(record.id, record.projectId, record.assistantId, record.category, record.sensitivity)
         val encrypted = encrypt(record.content.toByteArray(Charsets.UTF_8), aad)
         val values = ContentValues().apply {
             put("id", record.id)
             if (record.projectId == null) putNull("project_id") else put("project_id", record.projectId)
+            if (record.assistantId == null) putNull("assistant_id") else put("assistant_id", record.assistantId)
             put("category", record.category)
             put("sensitivity", record.sensitivity)
             put("payload", encrypted)
@@ -97,6 +115,19 @@ class EncryptedProjectMemoryStore(context: Context) :
     @Synchronized
     fun listGlobal(limit: Int = DEFAULT_LIMIT): List<MemoryRecord> =
         readScoped("project_id IS NULL", emptyArray(), limit)
+
+    /** Shared project notes plus notes owned by this exact specialist. */
+    @Synchronized
+    fun listForAssistant(projectId: String, assistantId: String, limit: Int = DEFAULT_LIMIT): List<MemoryRecord> {
+        validateProjectId(projectId)
+        validateAssistantId(assistantId)
+        return readScoped(
+            "project_id = ? AND (assistant_id IS NULL OR assistant_id = ?)",
+            arrayOf(projectId, assistantId), limit,
+            "CASE WHEN assistant_id = ? THEN 0 ELSE 1 END, priority ASC, updated_at DESC",
+            arrayOf(assistantId)
+        )
+    }
 
     @Synchronized
     fun delete(id: String, projectId: String?): Boolean {
@@ -119,39 +150,35 @@ class EncryptedProjectMemoryStore(context: Context) :
     fun deleteExpired(now: Long = System.currentTimeMillis()): Int =
         writableDatabase.delete("memories", "expires_at IS NOT NULL AND expires_at <= ?", arrayOf(now.toString()))
 
-    private fun readScoped(where: String, args: Array<String>, limit: Int): List<MemoryRecord> {
+    private fun readScoped(
+        where: String, args: Array<String>, limit: Int,
+        orderBy: String = "priority ASC, updated_at DESC",
+        orderArgs: Array<String> = emptyArray()
+    ): List<MemoryRecord> {
         require(limit in 1..MAX_LIMIT) { "محدوده تعداد نتایج معتبر نیست." }
         val scopedWhere = "($where) AND (expires_at IS NULL OR expires_at > ?)"
         val scopedArgs = args + System.currentTimeMillis().toString()
         val result = mutableListOf<MemoryRecord>()
         readableDatabase.query(
             "memories",
-            arrayOf("id", "project_id", "category", "sensitivity", "payload", "priority", "created_at", "updated_at", "expires_at"),
-            scopedWhere,
-            scopedArgs,
-            null,
-            null,
-            "priority ASC, updated_at DESC",
-            limit.toString()
+            arrayOf("id", "project_id", "assistant_id", "category", "sensitivity", "payload", "priority", "created_at", "updated_at", "expires_at"),
+            scopedWhere, scopedArgs, null, null, orderBy, orderArgs, limit.toString()
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 val id = cursor.getString(0)
                 val projectId = if (cursor.isNull(1)) null else cursor.getString(1)
-                val category = cursor.getString(2)
-                val sensitivity = cursor.getString(3)
-                val payload = cursor.getBlob(4)
-                val aad = associatedData(id, projectId, category, sensitivity)
+                val assistantId = if (cursor.isNull(2)) null else cursor.getString(2)
+                val category = cursor.getString(3)
+                val sensitivity = cursor.getString(4)
+                val payload = cursor.getBlob(5)
+                val aad = associatedData(id, projectId, assistantId, category, sensitivity)
                 val content = String(decrypt(payload, aad), Charsets.UTF_8)
                 result += MemoryRecord(
-                    id = id,
-                    projectId = projectId,
-                    category = category,
-                    content = content,
-                    sensitivity = sensitivity,
-                    priority = cursor.getInt(5),
-                    createdAt = cursor.getLong(6),
-                    updatedAt = cursor.getLong(7),
-                    expiresAt = if (cursor.isNull(8)) null else cursor.getLong(8)
+                    id = id, projectId = projectId, category = category, content = content,
+                    sensitivity = sensitivity, priority = cursor.getInt(6),
+                    createdAt = cursor.getLong(7), updatedAt = cursor.getLong(8),
+                    expiresAt = if (cursor.isNull(9)) null else cursor.getLong(9),
+                    assistantId = assistantId
                 )
             }
         }
@@ -161,6 +188,7 @@ class EncryptedProjectMemoryStore(context: Context) :
     private fun validate(record: MemoryRecord) {
         require(record.id.matches(Regex("[A-Za-z0-9_.-]{1,100}"))) { "شناسه حافظه نامعتبر است." }
         record.projectId?.let(::validateProjectId)
+        record.assistantId?.let(::validateAssistantId)
         require(record.category.matches(Regex("[A-Za-z0-9_.-]{1,64}"))) { "دسته حافظه نامعتبر است." }
         require(record.sensitivity in setOf("private", "sensitive", "normal")) { "سطح محرمانگی نامعتبر است." }
         require(record.priority in 1..5) { "اولویت حافظه باید بین ۱ تا ۵ باشد." }
@@ -173,8 +201,16 @@ class EncryptedProjectMemoryStore(context: Context) :
         require(projectId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { "شناسه پروژه نامعتبر است." }
     }
 
-    private fun associatedData(id: String, projectId: String?, category: String, sensitivity: String) =
+    private fun validateAssistantId(id: String) {
+        require(id.matches(Regex("[A-Za-z0-9_.-]{1,80}"))) { "شناسه دستیار نامعتبر است." }
+    }
+
+    private fun legacyAssociatedData(id: String, projectId: String?, category: String, sensitivity: String) =
         listOf(id, projectId ?: "GLOBAL", category, sensitivity).joinToString("|").toByteArray(Charsets.UTF_8)
+
+    private fun associatedData(id: String, projectId: String?, assistantId: String?, category: String, sensitivity: String) =
+        listOf(id, projectId ?: "GLOBAL", assistantId ?: "SHARED", category, sensitivity)
+            .joinToString("|").toByteArray(Charsets.UTF_8)
 
     private fun encrypt(plain: ByteArray, aad: ByteArray): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -213,7 +249,7 @@ class EncryptedProjectMemoryStore(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "tesltec_memory.db"
-        private const val DATABASE_VERSION = 3
+        private const val DATABASE_VERSION = 4
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "tesltec.memory.payload.v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
