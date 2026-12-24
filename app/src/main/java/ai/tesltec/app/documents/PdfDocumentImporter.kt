@@ -21,8 +21,7 @@ class PdfDocumentImporter(private val context: Context) {
             ?: uri.lastPathSegment?.substringAfterLast('/')?.take(160)
             ?: "document.pdf"
 
-        require(displayName.substringAfterLast('.', "").equals("pdf", ignoreCase = true) ||
-            mime in setOf("application/pdf", "application/x-pdf")) {
+        require(DocumentTextFormat.isPdf(displayName, mime)) {
             "فایل انتخاب‌شده PDF معتبر شناخته نشد."
         }
 
@@ -95,8 +94,7 @@ class ProjectDocumentImporter(private val context: Context) {
         val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
             .orEmpty()
-        val isPdf = name.substringAfterLast('.', "").equals("pdf", ignoreCase = true) ||
-            mime in setOf("application/pdf", "application/x-pdf")
+        val isPdf = DocumentTextFormat.isPdf(name, mime)
         return if (isPdf) PdfDocumentImporter(context).import(uri)
         else DocumentTextImporter(resolver).import(uri)
     }
