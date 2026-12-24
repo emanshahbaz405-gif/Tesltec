@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 
 @Composable
 fun McpServerManager(
@@ -92,6 +93,7 @@ fun McpServerManager(
                                         serverId = server.id,
                                         endpoint = server.endpoint,
                                         credentials = vault,
+                                        // ToolRegistry has already obtained explicit per-call user approval before execute().
                                         approvalGate = McpApprovalGate { _, _, _ -> true },
                                         initialSessionId = store.sessionId(server.id),
                                         onSessionIdChanged = { session -> store.saveSessionId(server.id, session) }
@@ -103,9 +105,12 @@ fun McpServerManager(
                                     val names = mutableListOf<String>()
                                     for (index in 0 until tools.length()) {
                                         val item = tools.optJSONObject(index) ?: continue
-                                        val name = item.optString("name").takeIf { it.matches(Regex("[A-Za-z0-9_.-]{1,80}")) } ?: continue
-                                        val registryId = "mcp_${server.id}_$name"
-                                        if (registryId.length > 128) continue
+                                        val name = item.optString("name").takeIf { it.isNotBlank() && it.length <= 128 } ?: continue
+                                        val safeName = name.replace(Regex("[^A-Za-z0-9_.-]"), "_").take(40)
+                                        val digest = MessageDigest.getInstance("SHA-256")
+                                            .digest(name.toByteArray(Charsets.UTF_8))
+                                            .take(6).joinToString("") { "%02x".format(it) }
+                                        val registryId = "mcp_${server.id}_${safeName}_$digest"
                                         val annotations = item.optJSONObject("annotations")
                                         val readOnly = annotations?.optBoolean("readOnlyHint", false) == true
                                         val descriptor = ToolDescriptor(
@@ -117,7 +122,9 @@ fun McpServerManager(
                                         if (registered.add(registryId)) {
                                             registry.register(DiscoveredMcpTool(descriptor, name, client))
                                         }
-                                        names += "${name} · " + if (readOnly) "فقط‌خواندنی" else "نیازمند تأیید"
+                                        val description = item.optString("description").take(240)
+                                        names += "${name} · " + if (readOnly) "فقط‌خواندنی" else "نیازمند تأیید" +
+                                            if (description.isNotBlank()) " · $description" else ""
                                     }
                                     discovered.clear()
                                     discovered.addAll(names)
