@@ -12,6 +12,11 @@ import ai.tesltec.tools.ToolApprovalDecision
 import ai.tesltec.tools.ToolDescriptor
 import ai.tesltec.tools.TesltecTool
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
@@ -116,4 +121,97 @@ class ToolAuditStoreInstrumentedTest {
         assertEquals(5, persisted.size)
         reopened.close()
     }
+
+    @Test fun registryDenialAndUserCancellationArePersistedWithoutExecution() = runBlocking {
+        var executions = 0
+        val registry = ToolRegistry()
+        registry.register(object : TesltecTool {
+            override val descriptor = ToolDescriptor("write.test", "Write", RiskLevel.REVERSIBLE_WRITE)
+            override suspend fun execute(arguments: Map<String, String>): String {
+                executions++
+                return "done"
+            }
+        })
+        val store = ToolAuditStore(context)
+        val deniedRequest = ToolCallRequest("denied_integration", "personal", "conversation_5", "write.test", emptyMap())
+        val cancelledRequest = ToolCallRequest("cancelled_integration", "personal", "conversation_5", "write.test", emptyMap())
+
+        val denied = registry.execute(deniedRequest, ToolApprovalGate { _, _ ->
+            ToolApprovalDecision.DENIED
+        }, store)
+        val cancelled = registry.execute(cancelledRequest, ToolApprovalGate { _, _ ->
+            ToolApprovalDecision.CANCELLED
+        }, store)
+
+        assertEquals(ToolCallOutcome.DENIED, denied.outcome)
+        assertEquals(ToolCallOutcome.CANCELLED, cancelled.outcome)
+        assertEquals(0, executions)
+        val persisted = store.listProject("personal", 100)
+        val deniedEvents = persisted.filter { it.requestId == deniedRequest.requestId }
+        val cancelledEvents = persisted.filter { it.requestId == cancelledRequest.requestId }
+        assertEquals(setOf("REQUESTED", "PENDING", "DENIED"), deniedEvents.map { it.decision }.toSet())
+        assertEquals(setOf("REQUESTED", "PENDING", "CANCELLED"), cancelledEvents.map { it.decision }.toSet())
+        assertFalse(persisted.any { it.requestId in setOf(deniedRequest.requestId, cancelledRequest.requestId) &&
+            it.outcome == ToolCallOutcome.EXECUTING })
+        store.close()
+    }
+
+    @Test fun registryCancellationWhileAwaitingApprovalIsPersisted() = runBlocking {
+        var executions = 0
+        val registry = ToolRegistry()
+        registry.register(object : TesltecTool {
+            override val descriptor = ToolDescriptor("write.test", "Write", RiskLevel.REVERSIBLE_WRITE)
+            override suspend fun execute(arguments: Map<String, String>): String {
+                executions++
+                return "done"
+            }
+        })
+        val store = ToolAuditStore(context)
+        val enteredApproval = CompletableDeferred<Unit>()
+        val request = ToolCallRequest("approval_cancel_integration", "personal", "conversation_6", "write.test", emptyMap())
+        val pending = launch {
+            registry.execute(request, ToolApprovalGate { _, _ ->
+                enteredApproval.complete(Unit)
+                awaitCancellation()
+            }, store)
+        }
+        withTimeout(2_000) { enteredApproval.await() }
+        pending.cancelAndJoin()
+
+        val events = store.listProject("personal", 100).filter { it.requestId == request.requestId }
+        assertEquals(0, executions)
+        assertTrue(events.any { it.decision == "CANCELLED" && it.outcome == ToolCallOutcome.CANCELLED })
+        assertFalse(events.any { it.outcome == ToolCallOutcome.EXECUTING })
+        store.close()
+    }
+
+    @Test fun registryCancellationDuringExecutionIsPersisted() = runBlocking {
+        val enteredExecution = CompletableDeferred<Unit>()
+        val registry = ToolRegistry()
+        var executions = 0
+        registry.register(object : TesltecTool {
+            override val descriptor = ToolDescriptor("write.test", "Write", RiskLevel.REVERSIBLE_WRITE)
+            override suspend fun execute(arguments: Map<String, String>): String {
+                executions++
+                enteredExecution.complete(Unit)
+                awaitCancellation()
+            }
+        })
+        val store = ToolAuditStore(context)
+        val request = ToolCallRequest("execution_cancel_integration", "personal", "conversation_7", "write.test", emptyMap())
+        val pending = launch {
+            registry.execute(request, ToolApprovalGate { _, _ -> ToolApprovalDecision.APPROVED }, store)
+        }
+        withTimeout(2_000) { enteredExecution.await() }
+        pending.cancelAndJoin()
+
+        val events = store.listProject("personal", 100).filter { it.requestId == request.requestId }
+        assertEquals(1, executions)
+        assertTrue(events.any { it.decision == "APPROVED" && it.outcome == ToolCallOutcome.APPROVED })
+        assertTrue(events.any { it.decision == "EXECUTING" && it.outcome == ToolCallOutcome.EXECUTING })
+        assertTrue(events.any { it.decision == "CANCELLED" && it.outcome == ToolCallOutcome.CANCELLED })
+        assertFalse(events.any { it.outcome == ToolCallOutcome.SUCCEEDED })
+        store.close()
+    }
+
 }
