@@ -34,6 +34,9 @@ class McpHttpClientTest {
             server.enqueue(MockResponse()
                 .setHeader("Content-Type", "text/event-stream")
                 .setBody("event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"lookup\",\"annotations\":{\"readOnlyHint\":true}}]}}\n\n"))
+            server.enqueue(MockResponse()
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"ok"}]}}"""))
 
             var persistedSession: String? = null
             val client = McpHttpClient(
