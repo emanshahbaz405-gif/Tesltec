@@ -8,6 +8,7 @@ on:
     paths:
       - ".github/workflows/android-cloud-test-build.yml"
       - "app/build.gradle.kts"
+      - "app/src/main/**"
 
 permissions:
   contents: read
