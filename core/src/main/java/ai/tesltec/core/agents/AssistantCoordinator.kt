@@ -31,6 +31,13 @@ data class CoordinatorPlan(
     val workItems: List<AgentWorkItem>,
 )
 
+data class CoordinatorProgress(
+    val totalWorkItems: Int,
+    val completedWorkItems: Int,
+    val nextWorkItemId: String?,
+    val isComplete: Boolean,
+)
+
 data class ToolAuthorization(
     val allowed: Boolean,
     val requiresApproval: Boolean,
@@ -82,6 +89,22 @@ class AssistantCoordinator {
         return plan.workItems.filter { item ->
             item.id !in completed && item.dependsOn.all(completed::contains)
         }
+    }
+
+    fun progress(plan: CoordinatorPlan, outputs: List<AgentOutput>): CoordinatorProgress {
+        val completed = outputs.map { it.workItemId }.toSet()
+        require(completed.size == outputs.size) { "برای یک مرحله بیش از یک خروجی ثبت شده است." }
+        require(completed.all { id -> plan.workItems.any { it.id == id } }) {
+            "خروجی متعلق به برنامه هماهنگ‌کننده نیست."
+        }
+        val ready = readyWorkItems(plan, outputs)
+        val count = completed.size
+        return CoordinatorProgress(
+            totalWorkItems = plan.workItems.size,
+            completedWorkItems = count,
+            nextWorkItemId = ready.firstOrNull()?.id,
+            isComplete = count == plan.workItems.size,
+        )
     }
 
     fun recordOutput(

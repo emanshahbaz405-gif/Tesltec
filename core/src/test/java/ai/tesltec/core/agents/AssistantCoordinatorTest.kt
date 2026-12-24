@@ -41,6 +41,43 @@ class AssistantCoordinatorTest {
     }
 
     @Test
+    fun progressReportsCompletedStagesAndNextReadySpecialist() {
+        val plan = coordinator.plan("ilianalift", "کد و طراحی آسانسور را بررسی کن", assistants)
+        val initial = coordinator.progress(plan, emptyList())
+        assertEquals(2, initial.totalWorkItems)
+        assertEquals(0, initial.completedWorkItems)
+        assertEquals(plan.workItems.first().id, initial.nextWorkItemId)
+        assertFalse(initial.isComplete)
+
+        val first = plan.workItems.first()
+        val outputs = coordinator.recordOutput(plan, emptyList(), first.id, first.assistantId, "نتیجه")
+        val next = coordinator.progress(plan, outputs)
+        assertEquals(1, next.completedWorkItems)
+        assertEquals(plan.workItems[1].id, next.nextWorkItemId)
+        assertFalse(next.isComplete)
+
+        val second = plan.workItems[1]
+        val completed = coordinator.recordOutput(plan, outputs, second.id, second.assistantId, "نتیجه دوم")
+        val final = coordinator.progress(plan, completed)
+        assertEquals(2, final.completedWorkItems)
+        assertNull(final.nextWorkItemId)
+        assertTrue(final.isComplete)
+    }
+
+    @Test
+    fun progressRejectsOutputFromAnotherPlan() {
+        val plan = coordinator.plan("personal", "برنامه‌نویسی", assistants)
+        val otherPlan = coordinator.plan("personal", "آسانسور", assistants)
+        val foreign = AgentOutput(otherPlan.workItems.single().id, otherPlan.workItems.single().assistantId, "خروجی")
+        try {
+            coordinator.progress(plan, listOf(foreign))
+            fail("Expected foreign work item to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: outputs cannot be mixed across plans.
+        }
+    }
+
+    @Test
     fun allWritesRequireExplicitApproval() {
         val permission = ToolPermission("github.write", RiskLevel.REVERSIBLE_WRITE)
         val denied = coordinator.authorizeTool(permission, userApproved = false)

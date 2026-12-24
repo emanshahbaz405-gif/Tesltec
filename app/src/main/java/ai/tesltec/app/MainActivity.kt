@@ -29,6 +29,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -274,6 +275,8 @@ private fun TesltecApp(activity: ComponentActivity) {
     val editingAssistantId = remember { mutableStateOf<String?>(null) }
     val showRunHistory = remember { mutableStateOf(false) }
     val assistantRunHistory = remember { mutableStateListOf<AssistantRunRecord>() }
+    val coordinatorProgress = remember { mutableStateOf<Float?>(null) }
+    val coordinatorProgressLabel = remember { mutableStateOf("") }
     val showTools = remember { mutableStateOf(false) }
     val showDocuments = remember { mutableStateOf(false) }
     val toolOwner = remember { mutableStateOf("") }
@@ -1008,6 +1011,18 @@ private fun TesltecApp(activity: ComponentActivity) {
                     fontSize = 11.sp
                 )
 
+                if (busy.value && coordinatorProgress.value != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text(coordinatorProgressLabel.value, color = Cyan, fontSize = 11.sp)
+                        LinearProgressIndicator(
+                            progress = coordinatorProgress.value ?: 0f,
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Cyan,
+                            trackColor = Color(0xFF294456)
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = draft.value,
                     onValueChange = { draft.value = it },
@@ -1074,9 +1089,13 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         }.sortedBy { if (it.id == selectedProfile.id) 0 else 1 }
                                         val plan = assistantCoordinator.plan(activeProjectId.value, text, descriptors)
                                         executionRunId = UUID.randomUUID().toString().replace("-", "")
+                                        val totalCoordinatorSteps = plan.workItems.size + 1
+                                        coordinatorProgress.value = 0f
+                                        coordinatorProgressLabel.value = "برنامه‌ریزی ${plan.workItems.size} مرحله تخصصی و یک مرحله جمع‌بندی"
                                         var outputs = emptyList<AgentOutput>()
-                                        plan.workItems.forEach { item ->
+                                        plan.workItems.forEachIndexed { stepIndex, item ->
                                             val specialist = assistantProfiles.first { it.id == item.assistantId }
+                                            coordinatorProgressLabel.value = "مرحله ${stepIndex + 1} از $totalCoordinatorSteps • ${specialist.title}"
                                             setProviderStatus("هماهنگ‌کننده: دستیار ${specialist.title} در حال انجام بخش ${item.domain.name.lowercase()} است.")
                                             activeRunStepId = assistantRunStore.startStep(executionRunId!!, activeProjectId.value, activeConversationId, item.id, specialist.id)
                                             refreshAssistantRunHistory()
@@ -1085,11 +1104,17 @@ private fun TesltecApp(activity: ComponentActivity) {
                                                 prior.map { ModelMessage(it.role, it.content) }
                                             val taskResult = modelClient.stream(taskPrompt) { }
                                             outputs = assistantCoordinator.recordOutput(plan, outputs, item.id, specialist.id, taskResult.content)
+                                            val specialistProgress = assistantCoordinator.progress(plan, outputs)
+                                            coordinatorProgress.value = specialistProgress.completedWorkItems.toFloat() / totalCoordinatorSteps
                                             assistantRunStore.finishStep(activeRunStepId!!, taskResult.content)
                                             activeRunStepId = null
                                             refreshAssistantRunHistory()
                                         }
+                                        check(assistantCoordinator.progress(plan, outputs).isComplete) {
+                                            "همه مراحل تخصصی پیش از جمع‌بندی باید تکمیل شوند."
+                                        }
                                         val generalProfile = assistantProfiles.firstOrNull { it.id == "general" } ?: selectedProfile
+                                        coordinatorProgressLabel.value = "مرحله $totalCoordinatorSteps از $totalCoordinatorSteps • جمع‌بندی نهایی"
                                         val synthesisItem = AgentWorkItem("synthesis", generalProfile.id, AssistantDomain.GENERAL, "جمع‌بندی خروجی دستیارهای تخصصی", plan.workItems.map { it.id })
                                         activeRunStepId = assistantRunStore.startStep(executionRunId!!, activeProjectId.value, activeConversationId, synthesisItem.id, generalProfile.id)
                                         refreshAssistantRunHistory()
@@ -1122,6 +1147,8 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         refreshToolAudit()
                                         assistantRunStore.finishStep(activeRunStepId!!, resolvedFinal)
                                         activeRunStepId = null
+                                        coordinatorProgress.value = 1f
+                                        coordinatorProgressLabel.value = "تمام مراحل با موفقیت تکمیل شدند."
                                         refreshAssistantRunHistory()
                                         resolvedFinal
                                     } else {
@@ -1197,6 +1224,8 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         }
                                     }
                                 } finally {
+                                    coordinatorProgress.value = null
+                                    coordinatorProgressLabel.value = ""
                                     busy.value = false
                                     activeRequest.value = null
                                 }
