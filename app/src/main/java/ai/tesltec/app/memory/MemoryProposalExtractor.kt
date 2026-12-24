@@ -28,8 +28,8 @@ object MemoryProposalExtractor {
     private val sensitivePatterns = listOf(
         Regex("""(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}"""),
         Regex("""(?<!\d)(?:\+?\d[\d\s()-]{8,}\d)(?!\d)"""),
-        Regex("""(?i)\b(password|passcode|secret|access token|api[ _-]?key|credit card|bank account|national id|medical|diagnosis|medication|health condition|diabetes|cancer|asthma|depression|anxiety|disability|pregnan\w*|religion|ethnicity|race|sexual orientation|politic\w*|criminal record|union membership)\b"""),
-        Regex("""رمز عبور|گذرواژه|رمز یکبار مصرف|شماره کارت|شماره حساب|کد ملی|شماره تلفن|شماره موبایل|بیماری|دارو|تشخیص پزشکی|اطلاعات سلامت|دیابت|سرطان|آسم|افسردگی|اضطراب|بارداری|معلولیت|مذهب|دین|قومیت|نژاد|گرایش جنسی|وابستگی سیاسی|عضویت حزبی|سابقه کیفری""")
+        Regex("""(?i)\b(password|passcode|secret|access token|api[ _-]?key|credit card|bank account|national id|medical|diagnosis|medication|health condition|diabetes|cancer|asthma|depression|anxiety|disability|pregnan\w*|religion|ethnicity|race|sexual orientation|politic\w*|criminal record|union membership|home address|street address|current address|home location|precise location)\b"""),
+        Regex("""رمز عبور|گذرواژه|رمز یکبار مصرف|شماره کارت|شماره حساب|کد ملی|شماره تلفن|شماره موبایل|آدرس خانه|نشانی خانه|آدرس محل سکونت|نشانی محل سکونت|موقعیت دقیق|بیماری|دارو|تشخیص پزشکی|اطلاعات سلامت|دیابت|سرطان|آسم|افسردگی|اضطراب|بارداری|معلولیت|مذهب|دین|قومیت|نژاد|گرایش جنسی|وابستگی سیاسی|عضویت حزبی|سابقه کیفری""")
     )
 
     fun extract(
@@ -51,7 +51,7 @@ object MemoryProposalExtractor {
             .filter { (_, text) ->
                 text.length in 20..1_200 &&
                     durableCues.any { cue -> normalize(text).contains(normalize(cue)) } &&
-                    sensitivePatterns.none { it.containsMatchIn(text) }
+                    !isSensitiveContent(text)
             }
             .mapNotNull { (message, text) ->
                 val normalized = normalize(text)
@@ -73,6 +73,11 @@ object MemoryProposalExtractor {
             .takeLast(4)
     }
 
+    fun isSensitiveContent(content: String): Boolean {
+        val normalized = normalize(content)
+        return sensitivePatterns.any { it.containsMatchIn(normalized) }
+    }
+
     fun containsEquivalent(existing: List<MemoryRecord>, content: String): Boolean {
         val candidate = normalize(content)
         return existing.any { normalize(it.content) == candidate }
@@ -80,7 +85,8 @@ object MemoryProposalExtractor {
 
     fun toRecord(proposal: MemoryProposal, content: String): MemoryRecord {
         val normalized = normalize(content)
-        require(normalized.length >= 16)
+        require(normalized.length in 16..4_000)
+        require(!isSensitiveContent(content)) { "پیشنهاد شامل اطلاعات حساس است و ذخیره خودکار آن مجاز نیست." }
         return MemoryRecord(
             id = stableId(proposal.projectId, proposal.assistantId, normalized),
             projectId = proposal.projectId,

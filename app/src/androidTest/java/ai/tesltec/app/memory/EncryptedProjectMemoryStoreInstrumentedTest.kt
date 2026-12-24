@@ -240,4 +240,32 @@ class EncryptedProjectMemoryStoreInstrumentedTest {
             reopened.listProject("project_legacy").single().content
         )
     }
+    @Test
+    fun missingKeystoreKeyFailsClosedWithoutDeletingEncryptedRecord() {
+        val original = EncryptedProjectMemoryStore(context)
+        original.save(MemoryRecord("keystore_note", "project_alpha", "user_note", "must remain encrypted"))
+        original.close()
+
+        val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        keyStore.deleteEntry("tesltec.memory.payload.v1")
+
+        val reopened = EncryptedProjectMemoryStore(context)
+        store = reopened
+        assertThrows(Exception::class.java) {
+            reopened.listProject("project_alpha")
+        }
+
+        val raw = SQLiteDatabase.openDatabase(
+            context.getDatabasePath("tesltec_memory.db").absolutePath,
+            null,
+            SQLiteDatabase.OPEN_READONLY
+        )
+        val count = raw.rawQuery(
+            "SELECT COUNT(*) FROM memories WHERE id = ?",
+            arrayOf("keystore_note")
+        ).use { cursor -> check(cursor.moveToFirst()); cursor.getInt(0) }
+        raw.close()
+        assertEquals(1, count)
+    }
+
 }

@@ -87,4 +87,17 @@ class MemoryProposalExtractorTest {
         ).isEmpty())
     }
 
+    @Test
+    fun rejectsSensitiveEditedProposalAndPrivateLocationDetails() {
+        val proposal = MemoryProposalExtractor.extract(
+            listOf(message("u1", "user", "From now on, I prefer concise answers with practical examples.")),
+            "project_alpha", "general", emptyList()
+        ).single()
+        assertTrue(MemoryProposalExtractor.isSensitiveContent("Remember my home address at 12 Main Street."))
+        assertTrue(MemoryProposalExtractor.isSensitiveContent("از این به بعد آدرس خانه من را یادت باشه."))
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            MemoryProposalExtractor.toRecord(proposal, "From now on, my password is secret123.")
+        }
+    }
+
 }

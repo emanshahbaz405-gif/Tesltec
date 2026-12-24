@@ -44,27 +44,36 @@ class PdfDocumentImporterInstrumentedTest {
         return output.toByteArray()
     }
 
+
+    private fun renderTextBitmap(text: String, rtl: Boolean): Bitmap {
+        var rendered: Bitmap? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val width = 1400
+            val height = 500
+            val view = TextView(context).apply {
+                this.text = text
+                textSize = 54f
+                setTextColor(Color.BLACK)
+                setPadding(36, 36, 36, 36)
+                setBackgroundColor(Color.WHITE)
+                gravity = if (rtl) Gravity.RIGHT or Gravity.CENTER_VERTICAL else Gravity.LEFT or Gravity.CENTER_VERTICAL
+                textDirection = if (rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+                layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            }
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+            )
+            view.layout(0, 0, width, height)
+            rendered = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            Canvas(rendered!!).apply { drawColor(Color.WHITE); view.draw(this) }
+        }
+        return checkNotNull(rendered)
+    }
+
     private fun createScannedPdf(text: String, rtl: Boolean): ByteArray {
         PDFBoxResourceLoader.init(context)
-        val width = 1400
-        val height = 500
-        val view = TextView(context).apply {
-            this.text = text
-            textSize = 54f
-            setTextColor(Color.BLACK)
-            setPadding(36, 36, 36, 36)
-            setBackgroundColor(Color.WHITE)
-            gravity = if (rtl) Gravity.RIGHT or Gravity.CENTER_VERTICAL else Gravity.LEFT or Gravity.CENTER_VERTICAL
-            textDirection = if (rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
-            layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-        }
-        view.measure(
-            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
-        )
-        view.layout(0, 0, width, height)
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        Canvas(bitmap).apply { drawColor(Color.WHITE); view.draw(this) }
+        val bitmap = renderTextBitmap(text, rtl)
 
         val output = ByteArrayOutputStream()
         PDDocument().use { document ->
@@ -81,25 +90,7 @@ class PdfDocumentImporterInstrumentedTest {
 
     private fun createMixedPdf(): ByteArray {
         PDFBoxResourceLoader.init(context)
-        val width = 1400
-        val height = 500
-        val view = TextView(context).apply {
-            text = "SECOND PAGE OCR"
-            textSize = 54f
-            setTextColor(Color.BLACK)
-            setPadding(36, 36, 36, 36)
-            setBackgroundColor(Color.WHITE)
-            gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
-            textDirection = View.TEXT_DIRECTION_LTR
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-        }
-        view.measure(
-            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
-        )
-        view.layout(0, 0, width, height)
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        Canvas(bitmap).apply { drawColor(Color.WHITE); view.draw(this) }
+        val bitmap = renderTextBitmap("SECOND PAGE OCR", rtl = false)
 
         val output = ByteArrayOutputStream()
         PDDocument().use { document ->
