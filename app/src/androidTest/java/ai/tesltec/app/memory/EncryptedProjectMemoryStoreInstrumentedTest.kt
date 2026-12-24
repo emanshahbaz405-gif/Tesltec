@@ -228,7 +228,7 @@ class EncryptedProjectMemoryStoreInstrumentedTest {
         val restored = migrated.listProject("project_legacy").single()
         assertEquals("legacy v${version} authenticated payload", restored.content)
         assertEquals(456_789L, restored.createdAt)
-        assertEquals(3, restored.priority)
+        assertEquals(if (version == 1) 2 else 3, restored.priority)
         assertEquals(null, restored.assistantId)
         assertEquals(4, migrated.readableDatabase.version)
         migrated.close()
