@@ -46,7 +46,7 @@ fun DocumentsPanel(projectId: String) {
             status.value = "در حال خواندن و ذخیره سند…"
             try {
                 val saved = withContext(Dispatchers.IO) {
-                    val imported = DocumentTextImporter(context.contentResolver).import(uri)
+                    val imported = ProjectDocumentImporter(context).import(uri)
                     store.save(projectId, imported)
                 }
                 status.value = "سند «${saved.displayName}» با رمزنگاری ذخیره شد."
@@ -60,9 +60,9 @@ fun DocumentsPanel(projectId: String) {
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("اسناد پروژه", color = Color(0xFF55D8F2))
-            Text("مرحلهٔ فعلی: TXT و Markdown؛ سقف هر فایل ۲ مگابایت.", color = Color.LightGray, fontSize = 11.sp)
+            Text("مرحلهٔ فعلی: TXT، Markdown و PDF متنی؛ PDF تا ۲۰ مگابایت و ۳۰۰ صفحه. فایل اسکن‌شده فعلاً به OCR نیاز دارد.", color = Color.LightGray, fontSize = 11.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { picker.launch(arrayOf("text/plain", "text/markdown", "text/x-markdown", "application/octet-stream")) }) {
+                Button(onClick = { picker.launch(arrayOf("application/pdf", "text/plain", "text/markdown", "text/x-markdown", "application/octet-stream")) }) {
                     Text("افزودن فایل")
                 }
                 Button(onClick = { refresh() }) { Text("به‌روزرسانی") }
