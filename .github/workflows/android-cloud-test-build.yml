@@ -3,12 +3,6 @@ name: Android cloud-test artifacts
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/android-cloud-test-build.yml"
-      - "app/build.gradle.kts"
-      - "app/src/main/**"
 
 permissions:
   contents: read
