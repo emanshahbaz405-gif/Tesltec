@@ -282,6 +282,11 @@ private fun TesltecApp(activity: ComponentActivity) {
     val showMemoryManager = remember { mutableStateOf(false) }
     val projectMemories = remember { mutableStateListOf<MemoryRecord>().apply { addAll(runCatching { projectMemory.listProject(activeProjectId.value, 20) }.getOrDefault(emptyList())) } }
     val pendingMemoryProposals = remember { mutableStateListOf<MemoryProposal>() }
+    val resolvedMemoryProposalIds = remember(activeProjectId.value) {
+        mutableStateListOf<String>().apply {
+            addAll(memoryPreferences.getStringSet("resolved_memory_proposals_${activeProjectId.value}", emptySet()).orEmpty())
+        }
+    }
     val editingAssistantId = remember { mutableStateOf<String?>(null) }
     val showRunHistory = remember { mutableStateOf(false) }
     val assistantRunHistory = remember { mutableStateListOf<AssistantRunRecord>() }
@@ -821,7 +826,11 @@ private fun TesltecApp(activity: ComponentActivity) {
                                 val index = pendingMemoryProposals.indexOfFirst { it.id == id }
                                 if (index >= 0) pendingMemoryProposals[index] = pendingMemoryProposals[index].copy(content = value)
                             },
-                            onReject = { id -> pendingMemoryProposals.removeAll { it.id == id } },
+                            onReject = { id ->
+                                if (id !in resolvedMemoryProposalIds) resolvedMemoryProposalIds.add(id)
+                                memoryPreferences.edit().putStringSet("resolved_memory_proposals_${activeProjectId.value}", resolvedMemoryProposalIds.toSet()).apply()
+                                pendingMemoryProposals.removeAll { it.id == id }
+                            },
                             onApprove = { proposal ->
                                 scope.launch {
                                     runCatching {
@@ -833,6 +842,8 @@ private fun TesltecApp(activity: ComponentActivity) {
                                             projectMemory.save(MemoryProposalExtractor.toRecord(proposal, content))
                                         }
                                     }.onSuccess {
+                                        if (proposal.id !in resolvedMemoryProposalIds) resolvedMemoryProposalIds.add(proposal.id)
+                                        memoryPreferences.edit().putStringSet("resolved_memory_proposals_${activeProjectId.value}", resolvedMemoryProposalIds.toSet()).apply()
                                         pendingMemoryProposals.removeAll { it.id == proposal.id }
                                         projectMemories.clear()
                                         projectMemories.addAll(projectMemory.listProject(activeProjectId.value, 20))
@@ -1241,7 +1252,8 @@ private fun TesltecApp(activity: ComponentActivity) {
                                                 messages = conversations.getMessages(activeConversationId),
                                                 projectId = activeProjectId.value,
                                                 assistantId = selectedProfile.id,
-                                                existing = projectMemory.listForAssistant(activeProjectId.value, selectedProfile.id, 200)
+                                                existing = projectMemory.listForAssistant(activeProjectId.value, selectedProfile.id, 200),
+                                                excludedProposalIds = resolvedMemoryProposalIds.toSet()
                                             )
                                         }
                                         val pendingIds = pendingMemoryProposals.map { it.id }.toSet()

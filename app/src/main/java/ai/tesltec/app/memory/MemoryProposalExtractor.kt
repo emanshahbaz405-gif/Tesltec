@@ -28,15 +28,16 @@ object MemoryProposalExtractor {
     private val sensitivePatterns = listOf(
         Regex("""(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}"""),
         Regex("""(?<!\d)(?:\+?\d[\d\s()-]{8,}\d)(?!\d)"""),
-        Regex("""(?i)\b(password|passcode|secret|access token|api[ _-]?key|credit card|bank account|national id|medical|diagnosis|medication|health condition|religion|ethnicity|race|sexual orientation|political affiliation|criminal record)\b"""),
-        Regex("""رمز عبور|گذرواژه|رمز یکبار مصرف|شماره کارت|شماره حساب|کد ملی|شماره تلفن|شماره موبایل|بیماری|دارو|تشخیص پزشکی|اطلاعات سلامت|مذهب|دین|قومیت|نژاد|گرایش جنسی|وابستگی سیاسی|سابقه کیفری""")
+        Regex("""(?i)\b(password|passcode|secret|access token|api[ _-]?key|credit card|bank account|national id|medical|diagnosis|medication|health condition|diabetes|cancer|asthma|depression|anxiety|disability|pregnan\w*|religion|ethnicity|race|sexual orientation|politic\w*|criminal record|union membership)\b"""),
+        Regex("""رمز عبور|گذرواژه|رمز یکبار مصرف|شماره کارت|شماره حساب|کد ملی|شماره تلفن|شماره موبایل|بیماری|دارو|تشخیص پزشکی|اطلاعات سلامت|دیابت|سرطان|آسم|افسردگی|اضطراب|بارداری|معلولیت|مذهب|دین|قومیت|نژاد|گرایش جنسی|وابستگی سیاسی|عضویت حزبی|سابقه کیفری""")
     )
 
     fun extract(
         messages: List<StoredChatMessage>,
         projectId: String,
         assistantId: String,
-        existing: List<MemoryRecord>
+        existing: List<MemoryRecord>,
+        excludedProposalIds: Set<String> = emptySet()
     ): List<MemoryProposal> {
         require(projectId.matches(Regex("[A-Za-z0-9_-]{1,80}")))
         require(assistantId.matches(Regex("[A-Za-z0-9_.-]{1,80}")))
@@ -58,7 +59,7 @@ object MemoryProposalExtractor {
                     null
                 } else {
                     val id = stableId(projectId, assistantId, normalized)
-                    if (id in knownIds) null else MemoryProposal(
+                    if (id in knownIds || id in excludedProposalIds) null else MemoryProposal(
                         id = id,
                         projectId = projectId,
                         assistantId = assistantId,

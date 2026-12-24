@@ -77,4 +77,14 @@ class MemoryProposalExtractorTest {
         assertEquals(null, MemoryProposalExtractor.toRecord(general, general.content).assistantId)
         assertEquals("coding", MemoryProposalExtractor.toRecord(coding, coding.content).assistantId)
     }
+    @Test
+    fun previouslyResolvedProposalIsNotSuggestedAgain() {
+        val text = "Going forward, I prefer concise answers with practical examples."
+        val messages = listOf(message("u1", "user", text))
+        val initial = MemoryProposalExtractor.extract(messages, "project_alpha", "general", emptyList()).single()
+        assertTrue(MemoryProposalExtractor.extract(
+            messages, "project_alpha", "general", emptyList(), setOf(initial.id)
+        ).isEmpty())
+    }
+
 }
