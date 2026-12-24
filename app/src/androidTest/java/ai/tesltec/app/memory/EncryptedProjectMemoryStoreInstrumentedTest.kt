@@ -252,15 +252,23 @@ class EncryptedProjectMemoryStoreInstrumentedTest {
             if (version == 1) {
                 raw.execSQL(
                     """INSERT INTO memories(id, project_id, category, sensitivity, payload, created_at)
-                       SELECT id, project_id, category, sensitivity, created_at FROM memories_current""".trimIndent()
+                       SELECT id, project_id, category, sensitivity, payload, created_at FROM memories_current""".trimIndent()
                 )
-                raw.execSQL("CREATE INDEX memories_project_created ON memories(project_id, created_at DESC)")
             } else {
                 raw.execSQL(
                     """INSERT INTO memories(id, project_id, category, sensitivity, payload, created_at, priority, updated_at, expires_at)
                        SELECT id, project_id, category, sensitivity, payload, created_at, priority, updated_at, expires_at
                        FROM memories_current""".trimIndent()
                 )
+            }
+            raw.execSQL(
+                "UPDATE memories SET payload = ? WHERE id = ?",
+                arrayOf(legacyPayload, id)
+            )
+            raw.execSQL("DROP TABLE memories_current")
+            if (version == 1) {
+                raw.execSQL("CREATE INDEX memories_project_created ON memories(project_id, created_at DESC)")
+            } else {
                 raw.execSQL("CREATE INDEX memories_project_priority ON memories(project_id, priority, updated_at DESC)")
                 raw.execSQL("CREATE INDEX memories_expiry ON memories(expires_at)")
                 if (version == 3) {
@@ -268,11 +276,6 @@ class EncryptedProjectMemoryStoreInstrumentedTest {
                 }
             }
             raw.execSQL("CREATE INDEX memories_category ON memories(category)")
-            raw.execSQL(
-                "UPDATE memories SET payload = ? WHERE id = ?",
-                arrayOf(legacyPayload, id)
-            )
-            raw.execSQL("DROP TABLE memories_current")
             raw.version = version
             raw.setTransactionSuccessful()
         } finally {
