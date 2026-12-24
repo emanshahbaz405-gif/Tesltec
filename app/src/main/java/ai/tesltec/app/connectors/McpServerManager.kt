@@ -70,6 +70,9 @@ fun McpServerManager(
                 val id = serverId.value.trim()
                 require(id.isNotBlank()) { "شناسه سرور را وارد کن." }
                 store.save(McpServerRecord(id, serverName.value.trim(), endpoint.value.trim()), token.value.trim().takeIf { it.isNotBlank() })
+                registry.list().filter { it.id.startsWith("mcp_${id}_") }
+                    .forEach { registry.unregister(it.id) }
+                clients.remove(id)
                 servers.clear()
                 servers.addAll(store.list())
                 token.value = ""
