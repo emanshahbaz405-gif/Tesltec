@@ -78,6 +78,29 @@ jobs:
           sha256sum "$APK"
           echo "APK verification completed successfully."
 
+      - name: Record device-test build provenance and APK hashes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/build/device-test-metadata
+          {
+            echo "repository=emanshahbaz405-gif/Tesltec"
+            echo "branch=main"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "application_id=ai.tesltec.app"
+            echo "version_name=0.1.1-alpha02"
+            echo "version_code=2"
+            echo "device_target=POCO M4 Pro (ARM64; Android 13)"
+            echo "build_variant=debug-cloud-device-test"
+            echo
+            echo "[apk_sha256]"
+            find app/build/outputs/apk -type f -name '*.apk' -print0 | sort -z | xargs -0 sha256sum
+            echo
+            echo "[apk_sizes]"
+            find app/build/outputs/apk -type f -name '*.apk' -printf '%p %s bytes\\n' | sort
+          } > app/build/device-test-metadata/build-info.txt
+          cat app/build/device-test-metadata/build-info.txt
+
       - name: Upload cloud-test APK artifacts
         uses: actions/upload-artifact@v4
         with:
