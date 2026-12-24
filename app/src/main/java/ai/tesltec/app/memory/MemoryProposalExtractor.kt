@@ -26,9 +26,9 @@ object MemoryProposalExtractor {
     )
 
     private val sensitivePatterns = listOf(
-        Regex("""(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}"""),
-        Regex("""(?<!\\d)(?:\\+?\\d[\\d\\s()-]{8,}\\d)(?!\\d)"""),
-        Regex("""(?i)\\b(password|passcode|secret|access token|api[ _-]?key|credit card|bank account|national id|medical|diagnosis|medication|health condition|religion|ethnicity|race|sexual orientation|political affiliation|criminal record)\\b"""),
+        Regex("""(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}"""),
+        Regex("""(?<!\d)(?:\+?\d[\d\s()-]{8,}\d)(?!\d)"""),
+        Regex("""(?i)\b(password|passcode|secret|access token|api[ _-]?key|credit card|bank account|national id|medical|diagnosis|medication|health condition|religion|ethnicity|race|sexual orientation|political affiliation|criminal record)\b"""),
         Regex("""رمز عبور|گذرواژه|رمز یکبار مصرف|شماره کارت|شماره حساب|کد ملی|شماره تلفن|شماره موبایل|بیماری|دارو|تشخیص پزشکی|اطلاعات سلامت|مذهب|دین|قومیت|نژاد|گرایش جنسی|وابستگی سیاسی|سابقه کیفری""")
     )
 
@@ -45,11 +45,11 @@ object MemoryProposalExtractor {
         val seen = hashSetOf<String>()
         return messages.asSequence()
             .filter { it.role == "user" }
-            .takeLast(30)
+            .toList().takeLast(30).asSequence()
             .map { it to it.content.trim() }
             .filter { (_, text) ->
                 text.length in 20..1_200 &&
-                    durableCues.any { cue -> text.contains(cue, ignoreCase = true) } &&
+                    durableCues.any { cue -> normalize(text).contains(normalize(cue)) } &&
                     sensitivePatterns.none { it.containsMatchIn(text) }
             }
             .mapNotNull { (message, text) ->
@@ -101,6 +101,7 @@ object MemoryProposalExtractor {
 
     private fun normalize(value: String): String = value
         .lowercase()
-        .replace(Regex("""[\\p{Punct}\\s]+"""), " ")
+        .replace("\u200c", " ")
+        .replace(Regex("""[\p{Punct}\s]+"""), " ")
         .trim()
 }
