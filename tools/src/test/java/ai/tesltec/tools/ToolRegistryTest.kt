@@ -192,6 +192,17 @@ class ToolRegistryTest {
         assertTrue(audit.entries.isEmpty())
     }
 
+    @Test fun discoveredToolCanBeReplacedAfterReconnectAndUnregistered() {
+        val registry = ToolRegistry()
+        val first = FakeTool(ToolDescriptor("mcp_server_lookup", "Lookup v1", RiskLevel.READ_ONLY))
+        val second = FakeTool(ToolDescriptor("mcp_server_lookup", "Lookup v2", RiskLevel.READ_ONLY))
+        registry.register(first)
+        registry.registerOrReplace(second)
+        assertEquals("Lookup v2", registry.find("mcp_server_lookup")?.descriptor?.title)
+        assertTrue(registry.unregister("mcp_server_lookup"))
+        assertEquals(null, registry.find("mcp_server_lookup"))
+    }
+
     @Test fun duplicateToolIdsAreRejected() {
         val registry = ToolRegistry()
         registry.register(FakeTool(ToolDescriptor("same", "First", RiskLevel.READ_ONLY)))
