@@ -96,6 +96,7 @@ class ProjectDocumentImporter(private val context: Context) {
             .orEmpty()
         return when {
             DocumentTextFormat.isDocx(name, mime) -> DocxDocumentImporter(context).import(uri)
+            DocumentTextFormat.isXlsx(name, mime) -> XlsxDocumentImporter(context).import(uri)
             DocumentTextFormat.isPdf(name, mime) -> PdfDocumentImporter(context).import(uri)
             else -> DocumentTextImporter(resolver).import(uri)
         }

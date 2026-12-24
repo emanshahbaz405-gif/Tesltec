@@ -31,8 +31,12 @@ object DocumentTextFormat {
         displayName.substringAfterLast('.', "").equals("docx", ignoreCase = true) ||
             mimeType.lowercase() == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
+    fun isXlsx(displayName: String, mimeType: String): Boolean =
+        displayName.substringAfterLast('.', "").equals("xlsx", ignoreCase = true) ||
+            mimeType.lowercase() == XlsxDocumentImporter.XLSX_MIME
+
     fun isSupported(displayName: String, mimeType: String): Boolean =
-        isTextSupported(displayName, mimeType) || isPdf(displayName, mimeType) || isDocx(displayName, mimeType)
+        isTextSupported(displayName, mimeType) || isPdf(displayName, mimeType) || isDocx(displayName, mimeType) || isXlsx(displayName, mimeType)
 
     fun normalizeMime(displayName: String, mimeType: String): String =
         when (displayName.substringAfterLast('.', "").lowercase()) {
@@ -40,6 +44,7 @@ object DocumentTextFormat {
             "txt" -> "text/plain"
             "pdf" -> "application/pdf"
             "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "xlsx" -> XlsxDocumentImporter.XLSX_MIME
             else -> mimeType.lowercase().ifBlank { "application/octet-stream" }
         }
 }
