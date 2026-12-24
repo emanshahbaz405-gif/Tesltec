@@ -17,11 +17,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -260,7 +263,7 @@ private fun TesltecApp(activity: ComponentActivity) {
     val currentConversation = remember { mutableStateOf<String?>(null) }
     val history = remember { mutableStateListOf<ConversationSummary>() }
     val messages = remember { mutableStateListOf<StoredChatMessage>() }
-    val showSettings = remember { mutableStateOf(true) }
+    val showSettings = remember { mutableStateOf(false) }
     val showAssistantManager = remember { mutableStateOf(false) }
     val customAssistantTitle = remember { mutableStateOf("") }
     val customAssistantPrompt = remember { mutableStateOf("") }
@@ -355,7 +358,7 @@ private fun TesltecApp(activity: ComponentActivity) {
     androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Surface(modifier = Modifier.fillMaxSize(), color = Navy) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 18.dp),
+                modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -1028,9 +1031,10 @@ private fun TesltecApp(activity: ComponentActivity) {
                     onValueChange = { draft.value = it },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text("پیامت را بنویس…") },
-                    minLines = 2,
-                    maxLines = 5,
-                    shape = RoundedCornerShape(16.dp)
+                    minLines = 3,
+                    maxLines = 6,
+                    shape = RoundedCornerShape(20.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default)
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
