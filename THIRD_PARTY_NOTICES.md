@@ -24,3 +24,10 @@ The Gradle Wrapper scripts and wrapper JAR are distributed under the Apache Lice
 ## Apache Commons Compress
 
 Tesltec uses Apache Commons Compress 1.27.1 for bounded TAR/GZIP RootFS extraction. It is distributed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0.
+
+
+## Tesseract4Android and Tesseract language data
+
+Tesltec uses [Tesseract4Android](https://github.com/adaptech-cz/Tesseract4Android) version 4.9.0, which bundles Tesseract OCR 5.5.1 and Leptonica 1.85.0 through its Android library. The library is distributed under Apache License 2.0. The Standard (single-threaded) variant is used to limit concurrent CPU and memory pressure on mobile devices.
+
+The Persian (`fas`) and English (`eng`) LSTM language models are from [tesseract-ocr/tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast), pinned to revision `87416418657359cb625c412a48b6e1d6d41c29bd`. Their SHA-256 hashes and expected byte lengths are pinned in `app/build.gradle.kts` and checked again before installation into app-private storage. The tessdata_fast repository is licensed under Apache License 2.0. Models are bundled in the Android application, so OCR works offline after installation.

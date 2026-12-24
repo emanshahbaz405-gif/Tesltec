@@ -1,3 +1,7 @@
+import java.io.File
+import java.net.URL
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -45,8 +49,61 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
+
+
+private const val TESSDATA_FAST_REVISION = "87416418657359cb625c412a48b6e1d6d41c29bd"
+private val bundledOcrModels = listOf(
+    Triple("eng.traineddata", 4_113_088L, "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"),
+    Triple("fas.traineddata", 431_500L, "db1c0a91208aff00d3cf1ed2c1d23f76419afd5f024688b4f71adc3f2ce4a505")
+)
+private val generatedOcrAssets = layout.buildDirectory.dir("generated/ocr-assets")
+
+android.sourceSets.getByName("main").assets.srcDir(generatedOcrAssets)
+
+val prepareOcrModels = tasks.register("prepareOcrModels") {
+    inputs.property("tessdataFastRevision", TESSDATA_FAST_REVISION)
+    outputs.dir(generatedOcrAssets)
+    doLast {
+        val tessdataDir = File(generatedOcrAssets.get().asFile, "tessdata")
+        check(tessdataDir.mkdirs() || tessdataDir.isDirectory) {
+            "Could not create the generated OCR tessdata directory."
+        }
+        bundledOcrModels.forEach { (name, expectedSize, expectedSha256) ->
+            val destination = File(tessdataDir, name)
+            fun sha256(file: File): String =
+                MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+                    .joinToString("") { "%02x".format(it) }
+
+            if (!destination.exists() || destination.length() != expectedSize ||
+                runCatching { sha256(destination) }.getOrNull() != expectedSha256
+            ) {
+                val temporary = File(tessdataDir, "$name.download")
+                val url = URL("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$TESSDATA_FAST_REVISION/$name")
+                val connection = url.openConnection().apply {
+                    connectTimeout = 30_000
+                    readTimeout = 90_000
+                }
+                connection.getInputStream().use { input ->
+                    temporary.outputStream().use { output -> input.copyTo(output) }
+                }
+                check(temporary.length() == expectedSize && sha256(temporary) == expectedSha256) {
+                    "OCR model integrity check failed for $name."
+                }
+                if (destination.exists()) check(destination.delete()) {
+                    "Could not replace the invalid OCR model $name."
+                }
+                check(temporary.renameTo(destination)) {
+                    "Could not install the verified OCR model $name."
+                }
+            }
+        }
+    }
+}
+
+tasks.named("preBuild").configure { dependsOn(prepareOcrModels) }

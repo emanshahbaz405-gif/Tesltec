@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
@@ -35,6 +37,8 @@ fun DocumentsPanel(projectId: String) {
     val store = remember { ProjectDocumentStore(context) }
     val rows = remember { mutableStateListOf<StoredProjectDocument>() }
     val status = remember { mutableStateOf("اسناد فقط در پروژهٔ فعال ذخیره و بازیابی می‌شوند.") }
+    val importProgress = remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val importJob = remember { mutableStateOf<Job?>(null) }
     val search = remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     fun refresh() {
@@ -42,17 +46,27 @@ fun DocumentsPanel(projectId: String) {
         rows.addAll(runCatching { store.listProject(projectId, 20) }.getOrDefault(emptyList()))
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            status.value = "در حال خواندن و ذخیره سند…"
-            try {
-                val saved = withContext(Dispatchers.IO) {
-                    val imported = ProjectDocumentImporter(context).import(uri)
-                    store.save(projectId, imported)
+        if (uri != null && importJob.value == null) {
+            importJob.value = scope.launch {
+                status.value = "در حال خواندن و ذخیره سند…"
+                try {
+                    val saved = runInterruptible(Dispatchers.IO) {
+                        val imported = ProjectDocumentImporter(context).import(uri) { done, total ->
+                            importProgress.value = done to total
+                        }
+                        store.save(projectId, imported)
+                    }
+                    status.value = "سند «${saved.displayName}» با رمزنگاری ذخیره شد."
+                    refresh()
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    status.value = "پردازش سند لغو شد؛ داده ناقص ذخیره نشد."
+                    throw cancelled
+                } catch (error: Exception) {
+                    status.value = error.message ?: "ورود سند ناموفق بود."
+                } finally {
+                    importProgress.value = null
+                    importJob.value = null
                 }
-                status.value = "سند «${saved.displayName}» با رمزنگاری ذخیره شد."
-                refresh()
-            } catch (error: Exception) {
-                status.value = error.message ?: "ورود سند ناموفق بود."
             }
         }
     }
@@ -60,10 +74,13 @@ fun DocumentsPanel(projectId: String) {
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("اسناد پروژه", color = Color(0xFF55D8F2))
-            Text("مرحلهٔ فعلی: TXT، Markdown، PDF متنی، DOCX و XLSX؛ PDF اسکن‌شده به OCR نیاز دارد. در XLSX ترتیب برگه‌ها و خانه‌ها حفظ می‌شود و فرمول‌ها از مقدار ذخیره‌شدهٔ نتیجه خوانده می‌شوند.", color = Color.LightGray, fontSize = 11.sp)
+            Text("TXT، Markdown، PDF متنی و اسکن‌شده با OCR محلی فارسی/انگلیسی، DOCX و XLSX پشتیبانی می‌شوند. OCR صفحه‌به‌صفحه انجام می‌شود و امکان لغو پردازش وجود دارد.", color = Color.LightGray, fontSize = 11.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { picker.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/plain", "text/markdown", "text/x-markdown", "application/octet-stream")) }) {
-                    Text("افزودن فایل")
+                Button(onClick = {
+                    if (importJob.value != null) importJob.value?.cancel()
+                    else picker.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/plain", "text/markdown", "text/x-markdown", "application/octet-stream"))
+                }) {
+                    Text(if (importJob.value != null) "لغو پردازش" else "افزودن فایل")
                 }
                 Button(onClick = { refresh() }) { Text("به‌روزرسانی") }
             }
@@ -90,7 +107,7 @@ fun DocumentsPanel(projectId: String) {
                     }
                 }
             }
-            Text(status.value, color = Color(0xFF9FB3C2), fontSize = 10.sp)
+            Text(importProgress.value?.let { "پردازش PDF: صفحه ${it.first} از ${it.second}" } ?: status.value, color = Color(0xFF9FB3C2), fontSize = 10.sp)
         }
     }
 }
