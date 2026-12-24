@@ -57,8 +57,8 @@ dependencies {
 }
 
 
-private const val TESSDATA_FAST_REVISION = "87416418657359cb625c412a48b6e1d6d41c29bd"
-private val bundledOcrModels = listOf(
+val tessdataFastRevision = "87416418657359cb625c412a48b6e1d6d41c29bd"
+val bundledOcrModels = listOf(
     Triple("eng.traineddata", 4_113_088L, "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"),
     Triple("fas.traineddata", 431_500L, "db1c0a91208aff00d3cf1ed2c1d23f76419afd5f024688b4f71adc3f2ce4a505")
 )
@@ -67,7 +67,7 @@ private val generatedOcrAssets = layout.buildDirectory.dir("generated/ocr-assets
 android.sourceSets.getByName("main").assets.srcDir(generatedOcrAssets)
 
 val prepareOcrModels = tasks.register("prepareOcrModels") {
-    inputs.property("tessdataFastRevision", TESSDATA_FAST_REVISION)
+    inputs.property("tessdataFastRevision", tessdataFastRevision)
     outputs.dir(generatedOcrAssets)
     doLast {
         val tessdataDir = File(generatedOcrAssets.get().asFile, "tessdata")
