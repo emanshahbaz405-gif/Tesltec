@@ -117,7 +117,9 @@ fun McpServerManager(
                                             id = registryId,
                                             title = "${server.name}: ${name}".take(120),
                                             risk = if (readOnly) RiskLevel.READ_ONLY else RiskLevel.REVERSIBLE_WRITE,
-                                            requiresUserApproval = !readOnly
+                                            requiresUserApproval = !readOnly,
+                                            description = item.optString("description").take(1000).ifBlank { null },
+                                            inputSchemaJson = item.optJSONObject("inputSchema")?.toString()?.take(6000) ?: "{}"
                                         )
                                         if (registered.add(registryId)) {
                                             registry.register(DiscoveredMcpTool(descriptor, name, client))
