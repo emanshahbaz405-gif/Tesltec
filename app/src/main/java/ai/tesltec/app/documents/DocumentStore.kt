@@ -102,6 +102,36 @@ class ProjectDocumentStore(context: Context) :
         }.take(limit.coerceIn(1, 100))
     }
 
+    /** Token-ranked document retrieval bounded to this project. */
+    @Synchronized
+    fun searchRelevantProject(projectId: String, query: String, limit: Int = 4): List<StoredProjectDocument> {
+        validateProject(projectId)
+        require(limit in 1..20)
+        val terms = Regex("[\\p{L}\\p{N}]{2,}").findAll(query.lowercase())
+            .map { it.value }.distinct().take(16).toList()
+        if (terms.isEmpty()) return emptyList()
+        return listProject(projectId, 100).mapNotNull { document ->
+            val body = document.extractedText.lowercase()
+            val title = document.displayName.lowercase()
+            val score = terms.sumOf { term ->
+                var count = if (title.contains(term)) 3 else 0
+                var from = 0
+                var occurrences = 0
+                while (occurrences < 4) {
+                    val found = body.indexOf(term, from)
+                    if (found < 0) break
+                    count++
+                    occurrences++
+                    from = found + term.length
+                }
+                count
+            }
+            if (score == 0) null else document to score
+        }.sortedWith(compareByDescending<Pair<StoredProjectDocument, Int>> { it.second }
+            .thenByDescending { it.first.createdAt })
+            .take(limit).map { it.first }
+    }
+
     @Synchronized
     fun delete(id: String, projectId: String): Boolean {
         validateProject(projectId)
