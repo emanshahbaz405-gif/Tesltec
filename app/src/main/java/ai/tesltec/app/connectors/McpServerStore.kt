@@ -91,7 +91,8 @@ class McpServerStore(context: Context, private val vault: AndroidApiKeyVault) {
         require(id.matches(Regex("[A-Za-z0-9_.-]{1,48}")))
     }
 
-    private fun tokenKey(id: String) = "mcp.token.$id"
+    // Must match McpHttpClient's credential lookup key exactly.
+    private fun tokenKey(id: String) = "mcp.$id"
     private fun sessionKey(id: String) = "mcp.session.$id"
 
     companion object {
