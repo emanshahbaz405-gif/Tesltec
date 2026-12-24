@@ -365,6 +365,7 @@ private fun TesltecApp(activity: ComponentActivity) {
         }
     }
 
+    LaunchedEffect(activeProjectId.value) { pendingMemoryProposals.clear() }
     LaunchedEffect(Unit) { refreshHistory(); refreshAssistantRunHistory(); refreshToolAudit() }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -835,6 +836,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                 scope.launch {
                                     runCatching {
                                         withContext(Dispatchers.IO) {
+                                            check(proposal.projectId == activeProjectId.value) { "این پیشنهاد متعلق به پروژهٔ فعال نیست." }
                                             val content = proposal.content.trim()
                                             require(content.isNotBlank() && content.length <= 4_000) { "متن پیشنهاد حافظه معتبر نیست." }
                                             val existing = projectMemory.listForAssistant(proposal.projectId, proposal.assistantId, 200)
@@ -1249,7 +1251,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     if (memoryEnabled.value) {
                                         val proposals = withContext(Dispatchers.IO) {
                                             MemoryProposalExtractor.extract(
-                                                messages = conversations.getMessages(activeConversationId),
+                                                messages = conversations.getMessages(activeConversationId).filter { it.role == "user" }.takeLast(1),
                                                 projectId = activeProjectId.value,
                                                 assistantId = selectedProfile.id,
                                                 existing = projectMemory.listForAssistant(activeProjectId.value, selectedProfile.id, 200),
