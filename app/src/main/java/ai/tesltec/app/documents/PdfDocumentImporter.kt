@@ -86,7 +86,7 @@ object PdfTextExtractor {
     }
 }
 
-/** Routes PDF files to the PDF parser and TXT/Markdown files to the UTF-8 importer. */
+/** Routes PDF, DOCX and text files through the common encrypted project document store. */
 class ProjectDocumentImporter(private val context: Context) {
     fun import(uri: Uri): ImportedTextDocument {
         val resolver = context.contentResolver
@@ -94,8 +94,10 @@ class ProjectDocumentImporter(private val context: Context) {
         val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
             .orEmpty()
-        val isPdf = DocumentTextFormat.isPdf(name, mime)
-        return if (isPdf) PdfDocumentImporter(context).import(uri)
-        else DocumentTextImporter(resolver).import(uri)
+        return when {
+            DocumentTextFormat.isDocx(name, mime) -> DocxDocumentImporter(context).import(uri)
+            DocumentTextFormat.isPdf(name, mime) -> PdfDocumentImporter(context).import(uri)
+            else -> DocumentTextImporter(resolver).import(uri)
+        }
     }
 }
