@@ -10,4 +10,6 @@ data class MemoryRecord(
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
     val expiresAt: Long? = null,
+    /** Null means shared with all assistants inside this project. */
+    val assistantId: String? = null,
 )
