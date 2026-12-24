@@ -61,7 +61,13 @@ class EncryptedProjectMemoryStore(context: Context) :
                     val projectId = if (cursor.isNull(1)) null else cursor.getString(1)
                     val category = cursor.getString(2)
                     val sensitivity = cursor.getString(3)
-                    val plain = decrypt(cursor.getBlob(4), legacyAssociatedData(id, projectId, category, sensitivity))
+                    val payload = cursor.getBlob(4)
+                    val plain = try {
+                        decrypt(payload, legacyAssociatedData(id, projectId, category, sensitivity))
+                    } catch (_: Exception) {
+                        // Also accepts an interrupted/test downgrade carrying the current shared AAD.
+                        decrypt(payload, associatedData(id, projectId, null, category, sensitivity))
+                    }
                     rows += Triple(id, plain, associatedData(id, projectId, null, category, sensitivity))
                 }
             }
