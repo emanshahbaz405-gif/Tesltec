@@ -67,6 +67,7 @@ class McpHttpClientTest {
             assertEquals("notifications/initialized", JSONObject(initializedNotification.body.readUtf8()).getString("method"))
             val listRequest = server.takeRequest()
             assertEquals("session-123", listRequest.getHeader("Mcp-Session-Id"))
+            assertTrue(listRequest.getHeader("Accept")!!.contains("text/event-stream"))
             assertEquals("2025-03-26", listRequest.getHeader("MCP-Protocol-Version"))
             val toolRequest = server.takeRequest()
             assertEquals("tools/call", JSONObject(toolRequest.body.readUtf8()).getString("method"))
