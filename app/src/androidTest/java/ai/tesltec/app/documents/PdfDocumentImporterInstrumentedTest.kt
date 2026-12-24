@@ -128,7 +128,8 @@ class PdfDocumentImporterInstrumentedTest {
     @Test
     fun recognizesPersianScriptInScannedPdfOffline() {
         val extracted = PdfTextExtractor.extract(context, createScannedPdf("آسانسور ایلیانا لیفت", rtl = true))
-        assertTrue(extracted.any { it in '\u0600'..'\u06FF' })
+        val recognizedBody = extracted.substringAfter('\n', "")
+        assertTrue(recognizedBody.any { it in '\u0600'..'\u06FF' })
     }
 
     @Test
