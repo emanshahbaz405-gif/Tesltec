@@ -56,6 +56,14 @@ class ProjectDocumentStoreInstrumentedTest {
         assertTrue(store.searchProject("project_alpha", "beta").isEmpty())
     }
 
+    @Test fun relevantSearchRanksMatchingDocumentsAndNeverCrossesProjectBoundary() {
+        store.save("project_alpha", document("traction motor and sheave calculation notes"))
+        store.save("project_beta", document("traction motor secret for another project"))
+        val matches = store.searchRelevantProject("project_alpha", "traction motor", 4)
+        assertEquals(1, matches.size)
+        assertEquals("traction motor and sheave calculation notes", matches.single().extractedText)
+    }
+
     @Test fun duplicateImportWithinProjectReusesDocumentAndDeleteIsProjectScoped() {
         val first = store.save("project_alpha", document("same content"))
         val duplicate = store.save("project_alpha", document("same content", "renamed.txt"))
