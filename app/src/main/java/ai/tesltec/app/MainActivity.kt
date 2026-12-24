@@ -64,6 +64,7 @@ import ai.tesltec.app.chat.StoredChatMessage
 import ai.tesltec.app.security.AndroidApiKeyVault
 import ai.tesltec.app.connectors.McpServerManager
 import ai.tesltec.app.memory.EncryptedProjectMemoryStore
+import ai.tesltec.app.documents.DocumentsPanel
 import ai.tesltec.app.tools.ToolAuditStore
 import ai.tesltec.app.tools.ProjectMemoryListTool
 import ai.tesltec.app.tools.ProjectMemorySaveTool
@@ -274,6 +275,7 @@ private fun TesltecApp(activity: ComponentActivity) {
     val showRunHistory = remember { mutableStateOf(false) }
     val assistantRunHistory = remember { mutableStateListOf<AssistantRunRecord>() }
     val showTools = remember { mutableStateOf(false) }
+    val showDocuments = remember { mutableStateOf(false) }
     val toolOwner = remember { mutableStateOf("") }
     val toolRepository = remember { mutableStateOf("") }
     val toolNote = remember { mutableStateOf("") }
@@ -422,7 +424,13 @@ private fun TesltecApp(activity: ComponentActivity) {
                         onClick = { showTools.value = !showTools.value; if (showTools.value) refreshToolAudit() },
                         label = { Text("ابزارها و حسابرسی", maxLines = 1) }
                     )
+                    FilterChip(
+                        selected = showDocuments.value,
+                        onClick = { showDocuments.value = !showDocuments.value },
+                        label = { Text("اسناد پروژه", maxLines = 1) }
+                    )
                 }
+                if (showDocuments.value) DocumentsPanel(activeProjectId.value)
                 if (showAssistantManager.value) {
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
