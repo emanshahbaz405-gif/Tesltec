@@ -41,7 +41,7 @@ class DocxDocumentImporterInstrumentedTest {
     }
 
     @Test fun rejectsZipFilesThatAreNotDocxPackages() {
-        val failure = runCatching { DocxTextExtractor.extract("PKbroken".toByteArray()) }.exceptionOrNull()
+        val failure = runCatching { DocxTextExtractor.extract(byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 3, 4, 1, 2)) }.exceptionOrNull()
         assertTrue(failure != null)
     }
 }
