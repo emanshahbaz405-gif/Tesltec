@@ -126,12 +126,37 @@ class EncryptedProjectMemoryStoreInstrumentedTest {
         assertEquals(null, restored.expiresAt)
 
         val schemaVersion = migrated.readableDatabase.version
-        assertEquals(3, schemaVersion)
+        assertEquals(4, schemaVersion)
         val indexExists = migrated.readableDatabase.rawQuery(
             "SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?",
             arrayOf("memories_project_expiry_priority")
         ).use { it.moveToFirst() }
         assertTrue(indexExists)
+    }
+
+    @Test
+    fun assistantMemoryIsVisibleOnlyToItsOwnerAndSharedProjectNotes() {
+        val db = EncryptedProjectMemoryStore(context)
+        store = db
+        db.save(MemoryRecord("shared", "project_alpha", "user_note", "shared context"))
+        db.save(MemoryRecord("coding", "project_alpha", "user_note", "coding-only context", assistantId = "coding"))
+        db.save(MemoryRecord("engineering", "project_alpha", "user_note", "engineering-only context", assistantId = "engineering"))
+        assertEquals(setOf("shared context", "coding-only context"),
+            db.listForAssistant("project_alpha", "coding").map { it.content }.toSet())
+        assertEquals(setOf("shared context", "engineering-only context"),
+            db.listForAssistant("project_alpha", "engineering").map { it.content }.toSet())
+        assertEquals(3, db.listProject("project_alpha").size)
+    }
+
+    @Test
+    fun assistantIdTamperingIsRejectedByAuthenticatedEncryption() {
+        val db = EncryptedProjectMemoryStore(context)
+        store = db
+        db.save(MemoryRecord("owner_bound", "project_alpha", "user_note", "private to coding", assistantId = "coding"))
+        val raw = SQLiteDatabase.openDatabase(context.getDatabasePath("tesltec_memory.db").absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
+        raw.execSQL("UPDATE memories SET assistant_id = ? WHERE id = ?", arrayOf("engineering", "owner_bound"))
+        raw.close()
+        assertThrows(Exception::class.java) { db.listForAssistant("project_alpha", "engineering") }
     }
 
     @Test
