@@ -49,7 +49,7 @@ fun DocumentsPanel(projectId: String) {
                     val imported = DocumentTextImporter(context.contentResolver).import(uri)
                     store.save(projectId, imported)
                 }
-                status.value = "سند «\${saved.displayName}» با رمزنگاری ذخیره شد."
+                status.value = "سند «${saved.displayName}» با رمزنگاری ذخیره شد."
                 refresh()
             } catch (error: Exception) {
                 status.value = error.message ?: "ورود سند ناموفق بود."
@@ -71,12 +71,12 @@ fun DocumentsPanel(projectId: String) {
                 modifier = Modifier.fillMaxWidth(), label = { Text("جست‌وجو در اسناد این پروژه") }, singleLine = true)
             val visible = if (search.value.isBlank()) rows.toList() else
                 runCatching { store.searchProject(projectId, search.value, 20) }.getOrDefault(emptyList())
-            Text("نمایش \${visible.size} سند از حداکثر ۲۰ سند اخیر", color = Color.LightGray, fontSize = 11.sp)
+            Text("نمایش ${visible.size} سند از حداکثر ۲۰ سند اخیر", color = Color.LightGray, fontSize = 11.sp)
             visible.take(4).forEach { document ->
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF173B50)), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(document.displayName, color = Color.White, fontSize = 12.sp)
-                        Text("\${document.mimeType} • \${document.byteCount} bytes • \${DateFormat.getDateTimeInstance().format(Date(document.createdAt))}",
+                        Text("${document.mimeType} • ${document.byteCount} bytes • ${DateFormat.getDateTimeInstance().format(Date(document.createdAt))}",
                             color = Color.LightGray, fontSize = 9.sp)
                         Text(document.extractedText.take(100).ifBlank { "متن خالی" }, color = Color(0xFFB7C8D2), fontSize = 10.sp)
                         Button(onClick = {
