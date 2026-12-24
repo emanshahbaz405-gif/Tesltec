@@ -245,14 +245,7 @@ private fun TesltecApp(activity: ComponentActivity) {
     val providerStatusManager = remember { ProviderConnectionManager(provider.value) }
     fun setProviderStatus(
         message: String,
-        state: ProviderConnectionState = when {
-            message.contains("لغو") -> ProviderConnectionState.CANCELLED
-            message.contains("در حال اتصال") -> ProviderConnectionState.CONNECTING
-            message.contains("موفق") || message.contains("پاسخ دریافت شد") -> ProviderConnectionState.CONNECTED
-            message.contains("خطا") || message.contains("ناموفق") || message.contains("قطع") ||
-                message.contains("مهلت") || message.contains("پیدا نشد") -> ProviderConnectionState.ERROR
-            else -> ProviderConnectionState.READY
-        }
+        state: ProviderConnectionState = ProviderConnectionState.READY
     ) {
         providerStatusManager.update(provider.value, state, message)
         status.value = message
@@ -991,11 +984,11 @@ private fun TesltecApp(activity: ComponentActivity) {
 
                 Text(
                     status.value,
-                    color = when {
-                        status.value.contains("موفق") || status.value.contains("ذخیره شد") -> Color(0xFF69D391)
-                        status.value.contains("خطا") || status.value.contains("ناموفق") || status.value.contains("قطع") || status.value.contains("لغو") -> Color(0xFFFFB36B)
-                        busy.value -> Cyan
-                        else -> Color(0xFF9FB3C2)
+                    color = when (providerStatusManager.statusFor(provider.value).state) {
+                        ProviderConnectionState.CONNECTED -> Color(0xFF69D391)
+                        ProviderConnectionState.ERROR, ProviderConnectionState.CANCELLED -> Color(0xFFFFB36B)
+                        ProviderConnectionState.CONNECTING -> Cyan
+                        ProviderConnectionState.READY -> Color(0xFF9FB3C2)
                     },
                     fontSize = 11.sp
                 )
@@ -1020,7 +1013,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                 return@Button
                             }
                             busy.value = true
-                            setProviderStatus("در حال اتصال و دریافت پاسخ از ${provider.value.name.lowercase()}…")
+                            setProviderStatus("در حال اتصال و دریافت پاسخ از ${provider.value.name.lowercase()}…", ProviderConnectionState.CONNECTING)
                             draft.value = ""
                             val requestJob = scope.launch {
                                 var assistantMessageId: String? = null
@@ -1152,14 +1145,14 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         resolvedAnswer
                                     }
                                     conversations.addMessage(activeConversationId, "assistant", answerContent)
-                                    setProviderStatus("پاسخ دریافت شد.")
+                                    setProviderStatus("پاسخ دریافت شد.", ProviderConnectionState.CONNECTED)
                                     refreshHistory()
                                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                                     activeRunStepId?.let { assistantRunStore.failStep(it, AssistantRunStatus.CANCELLED, "درخواست توسط کاربر لغو شد.") }
                                     activeRunStepId = null
                                     refreshAssistantRunHistory()
                                     draft.value = text
-                                    setProviderStatus("درخواست لغو شد؛ متن پیام برای تلاش مجدد حفظ شد.")
+                                    setProviderStatus("درخواست لغو شد؛ متن پیام برای تلاش مجدد حفظ شد.", ProviderConnectionState.CANCELLED)
                                     assistantMessageId?.let { id ->
                                         val index = messages.indexOfFirst { it.id == id }
                                         if (index >= 0) {
@@ -1179,7 +1172,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         is UnknownHostException -> "نشانی سرور پیدا نشد؛ اینترنت یا Endpoint را بررسی کن."
                                         is IOException -> "ارتباط شبکه قطع شد؛ پیام حفظ شده و امکان تلاش دوباره وجود دارد."
                                         else -> error.message ?: "ارتباط با ارائه‌دهنده ناموفق بود."
-                                    })
+                                    }, ProviderConnectionState.ERROR)
                                     assistantMessageId?.let { id ->
                                         val index = messages.indexOfFirst { it.id == id }
                                         if (index >= 0) {
