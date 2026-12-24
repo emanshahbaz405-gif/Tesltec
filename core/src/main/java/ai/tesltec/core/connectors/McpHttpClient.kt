@@ -21,9 +21,11 @@ class McpHttpClient(
     private val endpoint: String,
     private val credentials: ApiKeySource,
     private val approvalGate: McpApprovalGate,
+    initialSessionId: String? = null,
+    private val onSessionIdChanged: (String?) -> Unit = {},
     private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
 ) {
-    private var sessionId: String? = null
+    private var sessionId: String? = initialSessionId
     private var requestId = 0
     private var protocolVersion = "2025-03-26"
 
@@ -94,7 +96,11 @@ class McpHttpClient(
         sessionId?.let { builder.header("Mcp-Session-Id", it) }
         if (method != "initialize") builder.header("MCP-Protocol-Version", protocolVersion)
         client.newCall(builder.build()).execute().use { response ->
-            sessionId = response.header("Mcp-Session-Id") ?: sessionId
+            val receivedSession = response.header("Mcp-Session-Id")
+            if (receivedSession != null && receivedSession != sessionId) {
+                sessionId = receivedSession
+                onSessionIdChanged(receivedSession)
+            }
             require(response.header("Content-Type").orEmpty().contains("application/json", true)) {
                 "این نسخه فقط پاسخ JSON از MCP را می‌پذیرد؛ پاسخ SSE هنوز پشتیبانی نمی‌شود."
             }
