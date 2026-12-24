@@ -68,6 +68,9 @@ import ai.tesltec.app.chat.StoredChatMessage
 import ai.tesltec.app.security.AndroidApiKeyVault
 import ai.tesltec.app.connectors.McpServerManager
 import ai.tesltec.app.memory.EncryptedProjectMemoryStore
+import ai.tesltec.app.memory.MemoryProposal
+import ai.tesltec.app.memory.MemoryProposalExtractor
+import ai.tesltec.app.memory.MemoryProposalPanel
 import ai.tesltec.app.documents.DocumentsPanel
 import ai.tesltec.app.documents.ProjectDocumentStore
 import ai.tesltec.app.knowledge.ProjectKnowledgeContextBuilder
@@ -278,6 +281,7 @@ private fun TesltecApp(activity: ComponentActivity) {
     val confirmClearMemory = remember { mutableStateOf(false) }
     val showMemoryManager = remember { mutableStateOf(false) }
     val projectMemories = remember { mutableStateListOf<MemoryRecord>().apply { addAll(runCatching { projectMemory.listProject(activeProjectId.value, 20) }.getOrDefault(emptyList())) } }
+    val pendingMemoryProposals = remember { mutableStateListOf<MemoryProposal>() }
     val editingAssistantId = remember { mutableStateOf<String?>(null) }
     val showRunHistory = remember { mutableStateOf(false) }
     val assistantRunHistory = remember { mutableStateListOf<AssistantRunRecord>() }
@@ -810,7 +814,33 @@ private fun TesltecApp(activity: ComponentActivity) {
                                 setProviderStatus(if (memoryEnabled.value) "استفاده از حافظه با رضایت شما فعال شد." else "استفاده از حافظه غیرفعال شد.")
                             }, label = { Text(if (memoryEnabled.value) "فعال" else "غیرفعال") })
                         }
-                        Text("یادداشت دستیار عمومی بین دستیارهای همین پروژه مشترک است؛ یادداشت دستیار تخصصی فقط به همان دستیار می‌رسد. گفتگوها خودکار ذخیرهٔ حافظه نمی‌شوند.", color = Color(0xFF9FB3C2), fontSize = 10.sp)
+                        Text("یادداشت دستیار عمومی بین دستیارهای همین پروژه مشترک است؛ یادداشت دستیار تخصصی فقط به همان دستیار می‌رسد. وقتی حافظه فعال باشد، از پیام‌های دارای نشانهٔ ماندگاری پیشنهاد ساخته می‌شود؛ هیچ پیشنهادی بدون تأیید شما ذخیره نمی‌شود.", color = Color(0xFF9FB3C2), fontSize = 10.sp)
+                        MemoryProposalPanel(
+                            proposals = pendingMemoryProposals,
+                            onEdit = { id, value ->
+                                val index = pendingMemoryProposals.indexOfFirst { it.id == id }
+                                if (index >= 0) pendingMemoryProposals[index] = pendingMemoryProposals[index].copy(content = value)
+                            },
+                            onReject = { id -> pendingMemoryProposals.removeAll { it.id == id } },
+                            onApprove = { proposal ->
+                                scope.launch {
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            val content = proposal.content.trim()
+                                            require(content.isNotBlank() && content.length <= 4_000) { "متن پیشنهاد حافظه معتبر نیست." }
+                                            val existing = projectMemory.listForAssistant(proposal.projectId, proposal.assistantId, 200)
+                                            check(!MemoryProposalExtractor.containsEquivalent(existing, content)) { "این یادداشت قبلاً در حافظه وجود دارد." }
+                                            projectMemory.save(MemoryProposalExtractor.toRecord(proposal, content))
+                                        }
+                                    }.onSuccess {
+                                        pendingMemoryProposals.removeAll { it.id == proposal.id }
+                                        projectMemories.clear()
+                                        projectMemories.addAll(projectMemory.listProject(activeProjectId.value, 20))
+                                        setProviderStatus("پیشنهاد پس از تأیید شما در حافظه رمز‌شده ذخیره شد.")
+                                    }.onFailure { setProviderStatus(it.message ?: "ذخیره پیشنهاد حافظه ناموفق بود.") }
+                                }
+                            }
+                        )
                         Text(if (showMemoryManager.value) "بستن مدیریت یادداشت‌ها" else "مدیریت یادداشت‌ها", color = Cyan, modifier = Modifier.clickable { showMemoryManager.value = !showMemoryManager.value })
                         if (showMemoryManager.value) {
                         OutlinedTextField(value = memoryDraft.value, onValueChange = { memoryDraft.value = it }, modifier = Modifier.fillMaxWidth(), label = { Text("یادداشت این پروژه") }, minLines = 2, maxLines = 4)
@@ -1205,6 +1235,18 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         resolvedAnswer
                                     }
                                     conversations.addMessage(activeConversationId, "assistant", answerContent)
+                                    if (memoryEnabled.value) {
+                                        val proposals = withContext(Dispatchers.IO) {
+                                            MemoryProposalExtractor.extract(
+                                                messages = conversations.getMessages(activeConversationId),
+                                                projectId = activeProjectId.value,
+                                                assistantId = selectedProfile.id,
+                                                existing = projectMemory.listForAssistant(activeProjectId.value, selectedProfile.id, 200)
+                                            )
+                                        }
+                                        val pendingIds = pendingMemoryProposals.map { it.id }.toSet()
+                                        pendingMemoryProposals.addAll(proposals.filterNot { it.id in pendingIds }.take(4))
+                                    }
                                     setProviderStatus("پاسخ دریافت شد.", ProviderConnectionState.CONNECTED)
                                     refreshHistory()
                                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
