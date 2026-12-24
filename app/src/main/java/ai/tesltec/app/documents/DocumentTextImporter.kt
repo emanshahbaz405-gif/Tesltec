@@ -19,14 +19,15 @@ data class ImportedTextDocument(
 object DocumentTextFormat {
     fun isSupported(displayName: String, mimeType: String): Boolean {
         val extension = displayName.substringAfterLast('.', "").lowercase()
-        return extension in setOf("txt", "md") ||
-            mimeType.lowercase() in setOf("text/plain", "text/markdown", "text/x-markdown")
+        return extension in setOf("txt", "md", "pdf") ||
+            mimeType.lowercase() in setOf("text/plain", "text/markdown", "text/x-markdown", "application/pdf", "application/x-pdf")
     }
 
     fun normalizeMime(displayName: String, mimeType: String): String =
         when (displayName.substringAfterLast('.', "").lowercase()) {
             "md" -> "text/markdown"
             "txt" -> "text/plain"
+            "pdf" -> "application/pdf"
             else -> mimeType.lowercase().ifBlank { "application/octet-stream" }
         }
 }
