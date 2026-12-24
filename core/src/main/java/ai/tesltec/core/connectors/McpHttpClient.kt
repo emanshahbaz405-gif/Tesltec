@@ -68,7 +68,7 @@ class McpHttpClient(
             .put("jsonrpc", "2.0")
             .put("method", "notifications/initialized")
         val builder = Request.Builder().url(endpoint)
-            .header("Accept", "application/json")
+            .header("Accept", "application/json, text/event-stream")
             .header("Content-Type", "application/json")
             .post(payload.toString().toRequestBody(JSON_MEDIA))
         sessionId?.let { builder.header("Mcp-Session-Id", it) }
@@ -76,7 +76,15 @@ class McpHttpClient(
         val token = credentials.getApiKey("mcp.$serverId")
         if (!token.isNullOrBlank()) builder.header("Authorization", "Bearer $token")
         client.newCall(builder.build()).execute().use { response ->
+            updateSession(response.header("Mcp-Session-Id"))
             require(response.isSuccessful) { "اعلان شروع نشست MCP ناموفق بود." }
+            // Streamable HTTP servers may acknowledge a notification with HTTP 202 and no body.
+            if (response.code != 202 && response.body != null) {
+                val type = response.header("Content-Type").orEmpty()
+                if (type.contains("application/json", true) || type.contains("text/event-stream", true)) {
+                    readBoundedBody(response.body?.byteStream(), MAX_RESPONSE_CHARS)
+                }
+            }
         }
     }
 
@@ -96,20 +104,49 @@ class McpHttpClient(
         sessionId?.let { builder.header("Mcp-Session-Id", it) }
         if (method != "initialize") builder.header("MCP-Protocol-Version", protocolVersion)
         client.newCall(builder.build()).execute().use { response ->
-            val receivedSession = response.header("Mcp-Session-Id")
-            if (receivedSession != null && receivedSession != sessionId) {
-                sessionId = receivedSession
-                onSessionIdChanged(receivedSession)
-            }
-            require(response.header("Content-Type").orEmpty().contains("application/json", true)) {
-                "این نسخه فقط پاسخ JSON از MCP را می‌پذیرد؛ پاسخ SSE هنوز پشتیبانی نمی‌شود."
-            }
-            val raw = readBoundedBody(response.body?.byteStream(), MAX_RESPONSE_CHARS)
+            updateSession(response.header("Mcp-Session-Id"))
             if (!response.isSuccessful) error("درخواست MCP ناموفق بود (HTTP ${response.code}).")
-            val json = JSONObject(raw)
+            val contentType = response.header("Content-Type").orEmpty()
+            val raw = readBoundedBody(response.body?.byteStream(), MAX_RESPONSE_CHARS)
+            val json = when {
+                contentType.contains("application/json", true) -> JSONObject(raw)
+                contentType.contains("text/event-stream", true) -> parseSseResponse(raw, payload.getInt("id"))
+                else -> error("نوع پاسخ سرور MCP پشتیبانی نمی‌شود.")
+            }
             if (json.has("error")) error("سرور MCP خطای JSON-RPC برگرداند.")
             return json
         }
+    }
+
+    private fun updateSession(receivedSession: String?) {
+        if (receivedSession != null && receivedSession != sessionId) {
+            sessionId = receivedSession
+            onSessionIdChanged(receivedSession)
+        }
+    }
+
+    /** Extracts the JSON-RPC response from a Streamable HTTP SSE message stream. */
+    private fun parseSseResponse(raw: String, expectedId: Int): JSONObject {
+        val data = StringBuilder()
+        fun parseEvent(): JSONObject? {
+            val payload = data.toString().trim()
+            data.setLength(0)
+            if (payload.isBlank() || payload == "[DONE]") return null
+            val candidate = runCatching { JSONObject(payload) }.getOrNull() ?: return null
+            return if (candidate.optInt("id", Int.MIN_VALUE) == expectedId) candidate else null
+        }
+        raw.lineSequence().forEach { line ->
+            when {
+                line.isEmpty() -> parseEvent()?.let { return it }
+                line.startsWith(":") -> Unit
+                line.startsWith("data:") -> {
+                    if (data.isNotEmpty()) data.append('\\n')
+                    data.append(line.substringAfter(":").trimStart())
+                }
+            }
+        }
+        parseEvent()?.let { return it }
+        error("پاسخ متناظر JSON-RPC در جریان SSE دریافت نشد.")
     }
 
     private fun readBoundedBody(input: java.io.InputStream?, maxBytes: Int): String {
