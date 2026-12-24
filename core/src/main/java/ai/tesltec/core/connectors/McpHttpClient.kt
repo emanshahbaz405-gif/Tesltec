@@ -15,7 +15,7 @@ fun interface McpApprovalGate {
     fun approve(serverId: String, toolName: String, arguments: JSONObject): Boolean
 }
 
-/** Minimal JSON-response MCP Streamable HTTP client. SSE responses are rejected until implemented. */
+/** MCP Streamable HTTP client with bounded JSON and SSE response handling. */
 class McpHttpClient(
     private val serverId: String,
     private val endpoint: String,
@@ -97,7 +97,7 @@ class McpHttpClient(
             .put("params", params)
         val builder = Request.Builder()
             .url(endpoint)
-            .header("Accept", "application/json")
+            .header("Accept", "application/json, text/event-stream")
             .header("Content-Type", "application/json")
             .post(payload.toString().toRequestBody(JSON_MEDIA))
         if (!token.isNullOrBlank()) builder.header("Authorization", "Bearer $token")
@@ -112,6 +112,10 @@ class McpHttpClient(
                 contentType.contains("application/json", true) -> JSONObject(raw)
                 contentType.contains("text/event-stream", true) -> parseSseResponse(raw, payload.getInt("id"))
                 else -> error("نوع پاسخ سرور MCP پشتیبانی نمی‌شود.")
+            }
+            require(json.optString("jsonrpc") == "2.0") { "نسخه JSON-RPC پاسخ MCP معتبر نیست." }
+            require(json.optInt("id", Int.MIN_VALUE) == payload.getInt("id")) {
+                "شناسه پاسخ JSON-RPC با درخواست MCP مطابقت ندارد."
             }
             if (json.has("error")) error("سرور MCP خطای JSON-RPC برگرداند.")
             return json
