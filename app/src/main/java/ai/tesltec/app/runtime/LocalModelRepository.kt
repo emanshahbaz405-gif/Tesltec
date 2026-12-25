@@ -15,9 +15,11 @@ class LocalModelRepository(private val filesDir: File) {
     private val directory get() = File(filesDir, "local-models")
     val modelFile get() = File(directory, MODEL_FILE)
 
-    fun isModelInstalled(): Boolean =
-        modelFile.isFile && modelFile.length() in MIN_BYTES..MAX_BYTES &&
-            runCatching { digest(modelFile) == MODEL_SHA256 }.getOrDefault(false)
+    fun isModelInstalled(): Boolean = verifyFile(modelFile, MODEL_SHA256, MIN_BYTES, MAX_BYTES)
+
+    internal fun verifyFile(file: File, expectedHash: String, minBytes: Long, maxBytes: Long): Boolean =
+        file.isFile && file.length() in minBytes..maxBytes &&
+            runCatching { digest(file) == expectedHash }.getOrDefault(false)
 
     fun deleteModel(): Boolean = !modelFile.exists() || modelFile.delete()
 
