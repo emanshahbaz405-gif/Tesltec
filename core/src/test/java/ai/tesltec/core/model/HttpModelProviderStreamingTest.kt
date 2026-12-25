@@ -7,6 +7,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
@@ -24,6 +25,8 @@ class HttpModelProviderStreamingTest {
 
     @Before fun setUp() {
         server = MockWebServer()
+        // Force HTTP/1.1 so MockWebServer's mid-body disconnect policy is deterministic.
+        server.protocols = listOf(Protocol.HTTP_1_1)
         val certificate = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
         val serverTls = HandshakeCertificates.Builder().heldCertificate(certificate).build()
         server.useHttps(serverTls.sslSocketFactory(), false)
@@ -93,7 +96,7 @@ class HttpModelProviderStreamingTest {
 
     @Test fun disconnectedResponseBodyFailsAfterPartialText() = runBlocking {
         val first = "data: {\"choices\":[{\"delta\":{\"content\":\"part\"}}]}\n\n"
-        val body = first + "data: \"" + "x".repeat(24) + "\"\n\n"
+        val body = first + "data: \"" + "x".repeat(600) + "\"\n\n"
         server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream")
             .setChunkedBody(body, first.toByteArray(Charsets.UTF_8).size).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY))
         var emitted = ""
