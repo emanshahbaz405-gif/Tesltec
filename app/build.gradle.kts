@@ -1,4 +1,6 @@
 import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
@@ -90,12 +92,35 @@ val prepareOcrModels = tasks.register("prepareOcrModels") {
             ) {
                 val temporary = File(tessdataDir, "$name.download")
                 val url = URL("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$tessdataFastRevision/$name")
-                val connection = url.openConnection().apply {
-                    connectTimeout = 30_000
-                    readTimeout = 90_000
+                var lastDownloadFailure: IOException? = null
+                for (attempt in 1..4) {
+                    temporary.delete()
+                    val connection = url.openConnection() as HttpURLConnection
+                    try {
+                        connection.connectTimeout = 30_000
+                        connection.readTimeout = 90_000
+                        connection.instanceFollowRedirects = true
+                        val status = connection.responseCode
+                        if (status != HttpURLConnection.HTTP_OK) {
+                            throw IOException("HTTP $status while downloading OCR model $name.")
+                        }
+                        connection.inputStream.use { input ->
+                            temporary.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        lastDownloadFailure = null
+                        break
+                    } catch (failure: IOException) {
+                        lastDownloadFailure = failure
+                        temporary.delete()
+                        if (attempt < 4) {
+                            Thread.sleep(1_000L shl (attempt - 1))
+                        }
+                    } finally {
+                        connection.disconnect()
+                    }
                 }
-                connection.getInputStream().use { input ->
-                    temporary.outputStream().use { output -> input.copyTo(output) }
+                lastDownloadFailure?.let {
+                    throw IOException("Could not download OCR model $name after 4 attempts.", it)
                 }
                 check(temporary.length() == expectedSize && sha256(temporary) == expectedSha256) {
                     "OCR model integrity check failed for $name."
