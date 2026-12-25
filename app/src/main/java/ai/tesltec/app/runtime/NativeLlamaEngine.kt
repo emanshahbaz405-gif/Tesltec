@@ -15,10 +15,11 @@ internal class NativeLlamaEngine : Closeable {
     fun generate(prompt: String, maxTokens: Int = 512): String {
         val current = synchronized(this) { handle }
         check(current != 0L) { "موتور محلی بارگذاری نشده است." }
-        nativeResetCancel(current)
         return nativeGenerate(current, prompt, maxTokens)
             ?: throw IllegalStateException("تولید متن محلی متوقف شد یا ناموفق بود.")
     }
+
+    fun resetCancellation() { synchronized(this) { handle }.takeIf { it != 0L }?.let(::nativeResetCancel) }
 
     fun cancel() { synchronized(this) { handle }.takeIf { it != 0L }?.let(::nativeCancel) }
 

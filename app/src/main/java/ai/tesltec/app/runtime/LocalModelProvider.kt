@@ -41,6 +41,7 @@ class LocalModelProvider(private val modelFile: File) : ModelProvider, Closeable
         }
         require(prompt.length <= 120_000) { "متن ورودی برای مدل محلی بیش از حد مجاز است." }
         ensureLoaded()
+        engine.resetCancellation()
         val job = currentCoroutineContext()[Job]
         val cancellation = job?.invokeOnCompletion(onCancelling = true, invokeImmediately = true) { cause ->
             if (cause is CancellationException) engine.cancel()
