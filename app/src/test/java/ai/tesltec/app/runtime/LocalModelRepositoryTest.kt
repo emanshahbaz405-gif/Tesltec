@@ -20,7 +20,7 @@ class LocalModelRepositoryTest {
     @Test fun acceptsOnlyMatchingHashAndSize() {
         val file = File(temporary.root, "fixture.gguf")
         file.writeBytes("small deterministic fixture".toByteArray())
-        val expected = sha256(file)
+        val expected = sha256(file.readBytes())
         val repository = LocalModelRepository(temporary.root)
         assertTrue(repository.verifyFile(file, expected, 1, 100))
         assertFalse(repository.verifyFile(file, "0".repeat(64), 1, 100))
