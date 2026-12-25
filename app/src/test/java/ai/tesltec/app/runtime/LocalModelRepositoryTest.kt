@@ -65,7 +65,7 @@ class LocalModelRepositoryTest {
 
     private fun repository(bytes: ByteArray) = LocalModelRepository(
         temporary.root, "https://unit.test/model", sha256(bytes), bytes.size.toLong(),
-        1, 1024 * 1024, { FakeConnection(it, bytes) }
+        1, 10 * 1024 * 1024, { FakeConnection(it, bytes) }
     )
 
     private fun sha256(bytes: ByteArray): String =
