@@ -46,13 +46,16 @@ jobs:
           packages: platform-tools
 
       - name: Install Android SDK 36
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Fetch and verify pinned Aether ARM64 runtime assets
         run: bash .github/scripts/prepare-aether-runtime.sh
+
+      - name: Compile native llama.cpp targets for ARM64 and emulator
+        run: ./gradlew --no-daemon :app:externalNativeBuildDebug
 
       - name: Assemble app and instrumentation-test APKs
         run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest

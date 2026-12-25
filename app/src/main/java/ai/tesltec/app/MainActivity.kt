@@ -79,6 +79,7 @@ import ai.tesltec.app.tools.ProjectMemoryListTool
 import ai.tesltec.app.tools.ProjectMemorySaveTool
 import ai.tesltec.core.model.HttpModelProvider
 import ai.tesltec.core.model.ModelMessage
+import ai.tesltec.core.model.ModelProvider
 import ai.tesltec.core.model.ProviderConfig
 import ai.tesltec.core.model.ProviderKind
 import ai.tesltec.core.memory.MemoryRecord
@@ -167,7 +168,7 @@ private suspend fun resolveAssistantToolCall(
     audit: ToolAuditStore,
     projectId: String,
     conversationId: String,
-    modelClient: HttpModelProvider,
+    modelClient: ModelProvider,
     baseSystemPrompt: String,
     priorMessages: List<ModelMessage>,
     onChunk: suspend (String) -> Unit
