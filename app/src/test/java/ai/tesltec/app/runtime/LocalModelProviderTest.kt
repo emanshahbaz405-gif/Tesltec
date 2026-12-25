@@ -53,6 +53,7 @@ class LocalModelProviderTest {
             private set
 
         override fun load(path: String, contextSize: Int, threads: Int) { loadCount.incrementAndGet() }
+        override fun countTokens(prompt: String): Int = (prompt.length + 3) / 4
         override fun generate(prompt: String, maxTokens: Int): String {
             generateCount.incrementAndGet()
             generationStarted.countDown()

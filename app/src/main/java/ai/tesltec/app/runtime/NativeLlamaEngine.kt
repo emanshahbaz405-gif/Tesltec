@@ -12,6 +12,14 @@ internal class NativeLlamaEngine : LocalInferenceEngine {
         check(handle != 0L) { "بارگذاری موتور محلی ناموفق بود." }
     }
 
+    override fun countTokens(prompt: String): Int {
+        val current = synchronized(this) { handle }
+        check(current != 0L) { "موتور محلی بارگذاری نشده است." }
+        return nativeCountTokens(current, prompt).also {
+            check(it >= 0) { "شمارش توکن ورودی ناموفق بود." }
+        }
+    }
+
     override fun generate(prompt: String, maxTokens: Int): String {
         val current = synchronized(this) { handle }
         check(current != 0L) { "موتور محلی بارگذاری نشده است." }
@@ -30,6 +38,7 @@ internal class NativeLlamaEngine : LocalInferenceEngine {
 
     private external fun nativeLoad(path: String, contextSize: Int, threads: Int): Long
     private external fun nativeGenerate(handle: Long, prompt: String, maxTokens: Int): String?
+    private external fun nativeCountTokens(handle: Long, prompt: String): Int
     private external fun nativeResetCancel(handle: Long)
     private external fun nativeCancel(handle: Long)
     private external fun nativeClose(handle: Long)

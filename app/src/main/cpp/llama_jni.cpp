@@ -40,6 +40,20 @@ Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeLoad(JNIEnv *env,jobject,jst
   if(!h->sampler) { llama_free(h->context); llama_model_free(h->model); return 0; }
   return reinterpret_cast<jlong>(h.release());
 }
+extern "C" JNIEXPORT jint JNICALL
+Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeCountTokens(JNIEnv *env,jobject,jlong raw,jstring rawPrompt) {
+  auto *h=reinterpret_cast<EngineHandle *>(raw);
+  if(!h) return -1;
+  std::lock_guard<std::mutex> lock(h->mutex);
+  const auto prompt=fromJString(env,rawPrompt);
+  if(prompt.empty()||prompt.size()>512*1024) return -1;
+  const auto *vocab=llama_model_get_vocab(h->model);
+  int32_t count=llama_tokenize(vocab,prompt.c_str(),static_cast<int32_t>(prompt.size()),nullptr,0,true,true);
+  if(count>=0) return count;
+  std::vector<llama_token> tokens(static_cast<size_t>(-count));
+  count=llama_tokenize(vocab,prompt.c_str(),static_cast<int32_t>(prompt.size()),tokens.data(),static_cast<int32_t>(tokens.size()),true,true);
+  return count>=0 ? count : -1;
+}
 extern "C" JNIEXPORT jstring JNICALL
 Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeGenerate(JNIEnv *env,jobject,jlong raw,jstring rawPrompt,jint maxTokens) {
   auto *h=reinterpret_cast<EngineHandle *>(raw);

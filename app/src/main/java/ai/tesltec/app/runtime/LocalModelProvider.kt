@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 interface LocalInferenceEngine : Closeable {
     fun load(path: String, contextSize: Int, threads: Int)
     fun generate(prompt: String, maxTokens: Int): String
+    fun countTokens(prompt: String): Int
     fun resetCancellation()
     fun cancel()
 }
@@ -31,7 +32,7 @@ class LocalModelProvider(
         if (!loaded) synchronized(engine) {
             if (!loaded) {
                 check(modelFile.isFile && modelFile.length() > 0) { "فایل مدل محلی موجود نیست." }
-                engine.load(modelFile.absolutePath, 2048, 4)
+                engine.load(modelFile.absolutePath, CONTEXT_SIZE, THREADS)
                 loaded = true
             }
         }
@@ -40,16 +41,11 @@ class LocalModelProvider(
     @OptIn(InternalCoroutinesApi::class)
     override suspend fun complete(messages: List<ModelMessage>): ModelMessage {
         require(messages.isNotEmpty())
-        val prompt = buildString {
-            messages.forEach { message ->
-                val role = if (message.role == "system" || message.role == "assistant") message.role else "user"
-                append("<|im_start|>").append(role).append('\n')
-                    .append(message.content).append("<|im_end|>\n")
-            }
-            append("<|im_start|>assistant\n")
-        }
-        require(prompt.length <= 120_000) { "متن ورودی برای مدل محلی بیش از حد مجاز است." }
         ensureLoaded()
+        val prompt = LocalPromptBuilder(
+            countTokens = engine::countTokens,
+            maxInputTokens = CONTEXT_SIZE - MAX_OUTPUT_TOKENS - CONTEXT_SAFETY_TOKENS
+        ).build(messages)
         engine.resetCancellation()
 
         // Keep the blocking JNI call in the caller's structured coroutine.
@@ -66,7 +62,7 @@ class LocalModelProvider(
 
             try {
                 currentCoroutineContext().ensureActive()
-                val result = engine.generate(prompt, 512)
+                val result = engine.generate(prompt, MAX_OUTPUT_TOKENS)
                 require(result.isNotBlank()) { "مدل محلی پاسخ خالی تولید کرد." }
                 ModelMessage("assistant", result)
             } catch (cancelled: CancellationException) {
@@ -79,4 +75,11 @@ class LocalModelProvider(
     }
 
     override fun close() { engine.close(); loaded = false }
+
+    private companion object {
+        const val CONTEXT_SIZE = 2048
+        const val MAX_OUTPUT_TOKENS = 512
+        const val CONTEXT_SAFETY_TOKENS = 32
+        const val THREADS = 4
+    }
 }
