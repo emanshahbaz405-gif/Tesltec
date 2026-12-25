@@ -27,6 +27,35 @@ android {
         externalNativeBuild { cmake { cppFlags += listOf("-std=c++17") } }
     }
 
+    // Release signing is enabled only when the CI-provided private keystore is present.
+    val releaseStoreFile = System.getenv("TESLTEC_UPLOAD_STORE_FILE")
+    val releaseStorePassword = System.getenv("TESLTEC_UPLOAD_STORE_PASSWORD")
+    val releaseKeyAlias = System.getenv("TESLTEC_UPLOAD_KEY_ALIAS")
+    val releaseKeyPassword = System.getenv("TESLTEC_UPLOAD_KEY_PASSWORD")
+    val releaseSigningReady = listOf(
+        releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword
+    ).all { !it.isNullOrBlank() }
+
+    if (releaseSigningReady) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            if (releaseSigningReady) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
     buildFeatures { compose = true }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
     compileOptions {
