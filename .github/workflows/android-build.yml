@@ -59,7 +59,17 @@ jobs:
         run: bash .github/scripts/prepare-aether-runtime.sh
 
       - name: Run aggregate unit tests (APK packaging deferred)
-        run: ./gradlew --no-daemon :core:testDebugUnitTest :tools:testDebugUnitTest :app:testDebugUnitTest
+        shell: bash
+        run: |
+          set +e
+          ./gradlew --no-daemon :core:testDebugUnitTest :tools:testDebugUnitTest :app:testDebugUnitTest
+          result=$?
+          if [ "$result" -ne 0 ]; then
+            echo "::group::JUnit XML failure details"
+            find core/build/test-results tools/build/test-results app/build/test-results -type f -name 'TEST-*.xml' -print -exec cat {} \; 2>/dev/null || true
+            echo "::endgroup::"
+          fi
+          exit "$result"
 
       - name: Enable KVM for Android Emulator
         run: |
