@@ -239,7 +239,7 @@ private fun TesltecApp(activity: ComponentActivity) {
     val toolAuditStore = remember { ToolAuditStore(context) }
     val preferences = remember { context.getSharedPreferences("tesltec_chat_settings", 0) }
     val localModelRepository = remember { LocalModelRepository(context.filesDir) }
-    val localModelEnabled = remember { mutableStateOf(preferences.getBoolean("local_model_enabled", false)) }
+    val localModelEnabled = remember { mutableStateOf(preferences.getBoolean("local_model_enabled", true)) }
     val localModelProvider = remember { mutableStateOf<LocalModelProvider?>(null) }
     val memoryPreferences = remember { context.getSharedPreferences("tesltec_memory_consent", 0) }
     val activeProjectId = remember { mutableStateOf(preferences.getString("active_project", "personal") ?: "personal") }
@@ -264,7 +264,7 @@ private fun TesltecApp(activity: ComponentActivity) {
     val draft = remember { mutableStateOf("") }
     val busy = remember { mutableStateOf(false) }
     val activeRequest = remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val status = remember { mutableStateOf("برای شروع، ارائه‌دهنده و کلید API خود را تنظیم کن.") }
+    val status = remember { mutableStateOf("حالت محلی فعال است؛ اگر مدل هنوز دریافت نشده، آن را از تنظیمات دریافت کن. برای استفادهٔ عادی نیازی به کلید API نیست.") }
     val providerStatusManager = remember { ProviderConnectionManager(provider.value) }
     fun setProviderStatus(
         message: String,
@@ -673,11 +673,14 @@ private fun TesltecApp(activity: ComponentActivity) {
                             ) {
                                 listOf(ProviderKind.OPENAI, ProviderKind.ANTHROPIC, ProviderKind.GEMINI, ProviderKind.OPENAI_COMPATIBLE).forEach { kind ->
                                     FilterChip(
-                                        selected = provider.value == kind,
+                                        selected = !localModelEnabled.value && provider.value == kind,
                                         onClick = {
                                             provider.value = kind
+                                            localModelEnabled.value = false
+                                            preferences.edit().putBoolean("local_model_enabled", false).apply()
                                             confirmDeleteProviderKey.value = false
-                                            status.value = providerStatusManager.select(kind).message
+                                            status.value = "ارائه‌دهندهٔ ابری انتخاب شد؛ برای پاسخ‌گویی با آن باید کلید API ثبت شود."
+                                            providerStatusManager.select(kind)
                                             model.value = when (kind) {
                                                 ProviderKind.OPENAI -> "gpt-4.1-mini"
                                                 ProviderKind.ANTHROPIC -> "claude-3-5-haiku-latest"

@@ -1,6 +1,6 @@
 # Local ARM64 model runtime — implementation decision
 
-**Status:** architecture selected; native provider implementation and device pilot are not yet complete.
+**Status:** local provider and ARM64 native build are implemented; physical-device inference pilot remains pending.
 
 ## Acceptance target
 
@@ -33,7 +33,7 @@ Do not add global `-march` flags. llama.cpp performs runtime CPU feature selecti
 
 ## Provider architecture
 
-The local backend must implement the existing provider-neutral `ModelProvider` contract. HTTP adapters remain independent and optional. A provider factory selects either the local JNI engine or an HTTP provider; local mode must never ask for an API key.
+The local backend must implement the existing provider-neutral `ModelProvider` contract. HTTP adapters remain independent and optional. The app selects either the local JNI engine or an HTTP provider through the shared ModelProvider contract. Local mode must never ask for an API key; a dedicated provider-factory abstraction has not yet been extracted.
 
 The JNI boundary must:
 - own model/context/sampler lifetimes and serialize access to a model instance;
@@ -42,6 +42,13 @@ The JNI boundary must:
 - enforce prompt, context and output-token bounds;
 - avoid logging prompts, model output or credentials;
 - free native resources when the provider is closed.
+
+## Current implementation gaps
+
+- Local mode is the default on fresh installs. An explicitly saved cloud preference is preserved.
+- LocalModelProvider.stream currently inherits the generic ModelProvider fallback, so local generation is delivered as one completed chunk rather than token-by-token streaming.
+- The JNI load configuration uses a fixed 2,048-token context and four threads. Prompt assembly currently has a character limit, not tokenizer-aware budgeting; long history or retrieved documents can exceed the effective context and must be bounded before acceptance.
+- The generic provider abstraction is in place, but provider selection is currently performed in the Android chat flow rather than a separately tested provider factory.
 
 ## Device pilot gates
 
