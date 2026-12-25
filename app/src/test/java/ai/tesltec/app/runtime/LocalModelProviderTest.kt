@@ -38,6 +38,7 @@ class LocalModelProviderTest {
         val job = launch { provider.complete(listOf(ModelMessage("user", "cancel me"))) }
         assertTrue(engine.generationStarted.await(5, TimeUnit.SECONDS))
         job.cancelAndJoin()
+        assertTrue(engine.cancelCalled.await(1, TimeUnit.SECONDS))
         assertTrue(engine.cancelled)
     }
 
@@ -46,6 +47,7 @@ class LocalModelProviderTest {
         val generateCount = AtomicInteger()
         val generationStarted = CountDownLatch(1)
         private val releaseGeneration = CountDownLatch(1)
+        val cancelCalled = CountDownLatch(1)
         @Volatile var cancelled = false
             private set
 
@@ -57,7 +59,7 @@ class LocalModelProviderTest {
             return "local response"
         }
         override fun resetCancellation() { cancelled = false }
-        override fun cancel() { cancelled = true; releaseGeneration.countDown() }
+        override fun cancel() { cancelled = true; cancelCalled.countDown(); releaseGeneration.countDown() }
         override fun close() { releaseGeneration.countDown() }
     }
 }
