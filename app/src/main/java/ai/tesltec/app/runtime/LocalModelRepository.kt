@@ -11,7 +11,15 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /** Pinned model downloader. Only a complete, hash-verified file becomes visible. */
-class LocalModelRepository(private val filesDir: File) {
+class LocalModelRepository(
+    private val filesDir: File,
+    private val modelUrl: String = MODEL_URL,
+    private val expectedSha256: String = MODEL_SHA256,
+    private val expectedBytes: Long = EXPECTED_BYTES,
+    private val minBytes: Long = MIN_BYTES,
+    private val maxBytes: Long = MAX_BYTES,
+    private val openConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
+) {
     private val directory get() = File(filesDir, "local-models")
     val modelFile get() = File(directory, MODEL_FILE)
     @Volatile private var verifiedSignature: Pair<Long, Long>? = null
@@ -20,7 +28,7 @@ class LocalModelRepository(private val filesDir: File) {
         if (!modelFile.isFile) { verifiedSignature = null; return false }
         val signature = modelFile.length() to modelFile.lastModified()
         if (signature == verifiedSignature) return true
-        val valid = verifyFile(modelFile, MODEL_SHA256, MIN_BYTES, MAX_BYTES)
+        val valid = verifyFile(modelFile, expectedSha256, minBytes, maxBytes)
         verifiedSignature = if (valid) signature else null
         return valid
     }
@@ -37,14 +45,14 @@ class LocalModelRepository(private val filesDir: File) {
     suspend fun download(onProgress: (Long, Long) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
         check(directory.exists() || directory.mkdirs()) { "ساخت پوشهٔ مدل ناموفق بود." }
         val part = File(directory, "$MODEL_FILE.part")
-        val connection = URL(MODEL_URL).openConnection() as HttpURLConnection
+        val connection = openConnection(URL(modelUrl))
         connection.connectTimeout = 30_000
         connection.readTimeout = 90_000
         connection.setRequestProperty("User-Agent", "Tesltec-Android")
         try {
             connection.connect()
             check(connection.responseCode in 200..299) { "دریافت مدل ناموفق بود (HTTP ${connection.responseCode})." }
-            val total = connection.contentLengthLong.takeIf { it > 0 } ?: EXPECTED_BYTES
+            val total = connection.contentLengthLong.takeIf { it > 0 } ?: expectedBytes
             val hash = MessageDigest.getInstance("SHA-256")
             var received = 0L
             var lastReported = 0L
@@ -56,7 +64,7 @@ class LocalModelRepository(private val filesDir: File) {
                         val n = input.read(buffer)
                         if (n < 0) break
                         received += n
-                        check(received <= MAX_BYTES) { "حجم مدل از حد مجاز بیشتر است." }
+                        check(received <= maxBytes) { "حجم مدل از حد مجاز بیشتر است." }
                         hash.update(buffer, 0, n)
                         output.write(buffer, 0, n)
                         if (received - lastReported >= 4L * 1024 * 1024 || received >= total) {
@@ -68,8 +76,8 @@ class LocalModelRepository(private val filesDir: File) {
                 }
             }
             val actual = hash.digest().joinToString("") { "%02x".format(it) }
-            check(actual == MODEL_SHA256) { "SHA-256 مدل با مقدار معتبر مطابقت ندارد." }
-            check(received in MIN_BYTES..MAX_BYTES) { "اندازهٔ فایل مدل معتبر نیست." }
+            check(actual == expectedSha256) { "SHA-256 مدل با مقدار معتبر مطابقت ندارد." }
+            check(received in minBytes..maxBytes) { "اندازهٔ فایل مدل معتبر نیست." }
             if (modelFile.exists()) check(modelFile.delete()) { "جایگزینی مدل قبلی ناموفق بود." }
             check(part.renameTo(modelFile)) { "ثبت مدل دانلودشده ناموفق بود." }
             verifiedSignature = modelFile.length() to modelFile.lastModified()

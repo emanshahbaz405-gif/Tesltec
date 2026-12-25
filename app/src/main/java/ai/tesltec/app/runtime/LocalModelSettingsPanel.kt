@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 
@@ -29,6 +31,7 @@ fun LocalModelSettingsPanel(
     val scope = rememberCoroutineScope()
     val progress = remember { mutableStateOf(0f) }
     val downloading = remember { mutableStateOf(false) }
+    val downloadJob = remember { mutableStateOf<Job?>(null) }
     val installed = remember { mutableStateOf(repository.isModelInstalled()) }
     val message = remember { mutableStateOf(if (installed.value) "مدل دریافت و SHA-256 آن تأیید شده است." else "مدل محلی هنوز دریافت نشده است.") }
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
@@ -44,14 +47,26 @@ fun LocalModelSettingsPanel(
                     downloading.value = true
                     progress.value = 0f
                     message.value = "در حال دریافت و اعتبارسنجی مدل…"
-                    scope.launch {
-                        runCatching { repository.download { done, total -> scope.launch(Dispatchers.Main.immediate) { progress.value = (done.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f) } } }
-                            .onSuccess { installed.value = true; message.value = "دانلود کامل و SHA-256 تأیید شد."; onModelReady() }
-                            .onFailure { message.value = it.message ?: "دانلود ناموفق بود." }
-                        downloading.value = false
+                    downloadJob.value = scope.launch {
+                        try {
+                            runCatching { repository.download { done, total -> scope.launch(Dispatchers.Main.immediate) { progress.value = (done.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f) } } }
+                                .onSuccess { installed.value = true; message.value = "دانلود کامل و SHA-256 تأیید شد."; onModelReady() }
+                                .onFailure {
+                                    message.value = if (it is CancellationException) "دانلود لغو شد و فایل ناقص پاک شد." else (it.message ?: "دانلود ناموفق بود.")
+                                }
+                        } finally {
+                            downloading.value = false
+                            downloadJob.value = null
+                        }
                     }
                 }
             ) { Text("دریافت / بررسی مدل") }
+            if (downloading.value) {
+                Button(
+                    onClick = { downloadJob.value?.cancel() },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("لغو دانلود") }
+            }
             if (installed.value) {
                 Button(
                     enabled = !downloading.value,
