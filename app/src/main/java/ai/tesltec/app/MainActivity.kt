@@ -80,6 +80,9 @@ import ai.tesltec.app.tools.ProjectMemorySaveTool
 import ai.tesltec.core.model.HttpModelProvider
 import ai.tesltec.core.model.ModelMessage
 import ai.tesltec.core.model.ModelProvider
+import ai.tesltec.app.runtime.LocalModelProvider
+import ai.tesltec.app.runtime.LocalModelRepository
+import ai.tesltec.app.runtime.LocalModelSettingsPanel
 import ai.tesltec.core.model.ProviderConfig
 import ai.tesltec.core.model.ProviderKind
 import ai.tesltec.core.memory.MemoryRecord
@@ -235,6 +238,9 @@ private fun TesltecApp(activity: ComponentActivity) {
     val assistantCoordinator = remember { AssistantCoordinator() }
     val toolAuditStore = remember { ToolAuditStore(context) }
     val preferences = remember { context.getSharedPreferences("tesltec_chat_settings", 0) }
+    val localModelRepository = remember { LocalModelRepository(context.filesDir) }
+    val localModelEnabled = remember { mutableStateOf(preferences.getBoolean("local_model_enabled", false)) }
+    val localModelProvider = remember { mutableStateOf<LocalModelProvider?>(null) }
     val memoryPreferences = remember { context.getSharedPreferences("tesltec_memory_consent", 0) }
     val activeProjectId = remember { mutableStateOf(preferences.getString("active_project", "personal") ?: "personal") }
     val assistantId = remember { mutableStateOf("general") }
@@ -696,7 +702,24 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         }
                                     )
                                 }
+                                FilterChip(
+                                    selected = localModelEnabled.value,
+                                    onClick = {
+                                        localModelEnabled.value = !localModelEnabled.value
+                                        preferences.edit().putBoolean("local_model_enabled", localModelEnabled.value).apply()
+                                        status.value = if (localModelEnabled.value) "حالت مدل محلی فعال شد؛ مدل را از بخش پایین دریافت کن." else "حالت ارائه‌دهندهٔ ابری فعال شد."
+                                    },
+                                    label = { Text("مدل محلی ARM64") }
+                                )
                             }
+                            LocalModelSettingsPanel(
+                                repository = localModelRepository,
+                                onModelReady = {
+                                    localModelProvider.value?.close()
+                                    localModelProvider.value = null
+                                    status.value = "مدل دریافت و صحت آن تأیید شد."
+                                }
+                            )
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1093,13 +1116,21 @@ private fun TesltecApp(activity: ComponentActivity) {
                         onClick = {
                             val text = draft.value.trim()
                             if (text.isEmpty() || busy.value) return@Button
-                            if (!vault.hasKey(provider.value.name.lowercase())) {
+                            if (localModelEnabled.value && !localModelRepository.isModelInstalled()) {
+                                setProviderStatus("ابتدا مدل محلی را در تنظیمات دریافت و اعتبارسنجی کن.", ProviderConnectionState.ERROR)
+                                showSettings.value = true
+                                return@Button
+                            }
+                            if (!localModelEnabled.value && !vault.hasKey(provider.value.name.lowercase())) {
                                 setProviderStatus("ابتدا کلید API این ارائه‌دهنده را ذخیره کن.")
                                 showSettings.value = true
                                 return@Button
                             }
                             busy.value = true
-                            setProviderStatus("در حال اتصال و دریافت پاسخ از ${provider.value.name.lowercase()}…", ProviderConnectionState.CONNECTING)
+                            setProviderStatus(
+                                if (localModelEnabled.value) "در حال آماده‌سازی موتور محلی روی دستگاه…" else "در حال اتصال و دریافت پاسخ از ${provider.value.name.lowercase()}…",
+                                ProviderConnectionState.CONNECTING
+                            )
                             draft.value = ""
                             val requestJob = scope.launch {
                                 var assistantMessageId: String? = null
@@ -1123,7 +1154,10 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     val memoryContext = knowledgeContext.build(
                                         activeProjectId.value, selectedProfile.id, text, memoryEnabled.value
                                     )
-                                    val modelClient = HttpModelProvider(
+                                    val modelClient: ModelProvider = if (localModelEnabled.value) {
+                                        localModelProvider.value ?: LocalModelProvider(localModelRepository.modelFile)
+                                            .also { localModelProvider.value = it }
+                                    } else HttpModelProvider(
                                         ProviderConfig(
                                             id = provider.value.name.lowercase(),
                                             kind = provider.value,

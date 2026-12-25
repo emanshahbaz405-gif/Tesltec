@@ -16,6 +16,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
@@ -25,7 +26,7 @@ fun LocalModelSettingsPanel(repository: LocalModelRepository, onModelReady: () -
     val downloading = remember { mutableStateOf(false) }
     val message = remember { mutableStateOf(if (repository.isModelInstalled()) "مدل دریافت و SHA-256 آن تأیید شده است." else "مدل محلی هنوز دریافت نشده است.") }
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(androidx.compose.ui.unit.dp(8))) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("موتور محلی ARM64 • Qwen3-0.6B Q4_0", color = Color.White)
             Text("حدود ۴۲۹ مگابایت؛ جدا از APK و در فضای خصوصی برنامه ذخیره می‌شود.", color = Color(0xFF9FB3C2), fontSize = 11.sp)
             if (downloading.value) LinearProgressIndicator(progress = { progress.value }, modifier = Modifier.fillMaxWidth())
