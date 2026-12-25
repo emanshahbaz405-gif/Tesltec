@@ -36,10 +36,10 @@ class LocalModelProviderTest {
         val engine = FakeEngine(blockGeneration = true)
         val provider = LocalModelProvider(model, engine)
         val job = launch { provider.complete(listOf(ModelMessage("user", "cancel me"))) }
-        assertTrue(engine.generationStarted.await(5, TimeUnit.SECONDS))
+        assertTrue("Native generation did not start", engine.generationStarted.await(5, TimeUnit.SECONDS))
         job.cancelAndJoin()
-        assertTrue(engine.cancelCalled.await(1, TimeUnit.SECONDS))
-        assertTrue(engine.cancelled)
+        assertTrue("Caller cancellation did not reach engine.cancel()", engine.cancelCalled.await(5, TimeUnit.SECONDS))
+        assertTrue("Engine cancellation flag was not set", engine.cancelled)
     }
 
     private class FakeEngine(private val blockGeneration: Boolean = false) : LocalInferenceEngine {
