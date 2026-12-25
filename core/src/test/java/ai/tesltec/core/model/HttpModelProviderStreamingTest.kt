@@ -93,7 +93,7 @@ class HttpModelProviderStreamingTest {
 
     @Test fun disconnectedResponseBodyFailsAfterPartialText() = runBlocking {
         val first = "data: {\"choices\":[{\"delta\":{\"content\":\"part\"}}]}\n\n"
-        val body = first + "data: \"" + "x".repeat(600) + "\"\n\n"
+        val body = first + "data: \"" + "x".repeat(24) + "\"\n\n"
         server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream")
             .setChunkedBody(body, first.toByteArray(Charsets.UTF_8).size).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY))
         var emitted = ""
