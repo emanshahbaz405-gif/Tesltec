@@ -6,12 +6,14 @@ import java.io.Closeable
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import java.util.concurrent.atomic.AtomicReference
 
 interface LocalInferenceEngine : Closeable {
     fun load(path: String, contextSize: Int, threads: Int)
@@ -53,7 +55,14 @@ class LocalModelProvider(
         engine.resetCancellation()
         val context = currentCoroutineContext()
         return suspendCancellableCoroutine { continuation ->
-            val generation = CoroutineScope(context + Dispatchers.IO).launch {
+            val generation = AtomicReference<Job?>(null)
+            // Register before starting native work so cancellation cannot win the
+            // race against handler installation.
+            continuation.invokeOnCancellation {
+                engine.cancel()
+                generation.get()?.cancel()
+            }
+            val job = CoroutineScope(context + Dispatchers.IO).launch {
                 try {
                     val result = engine.generate(prompt, 512)
                     require(result.isNotBlank()) { "مدل محلی پاسخ خالی تولید کرد." }
@@ -62,9 +71,12 @@ class LocalModelProvider(
                     continuation.resumeWithException(failure)
                 }
             }
-            continuation.invokeOnCancellation {
+            generation.set(job)
+            // Cancellation may have happened between handler registration and
+            // publishing the job reference.
+            if (!continuation.isActive) {
                 engine.cancel()
-                generation.cancel()
+                job.cancel()
             }
         }
     }
