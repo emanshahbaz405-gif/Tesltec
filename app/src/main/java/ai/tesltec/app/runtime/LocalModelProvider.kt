@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
@@ -57,6 +58,7 @@ class LocalModelProvider(
         ensureLoaded()
         engine.resetCancellation()
 
+        val callerJob = currentCoroutineContext()[Job]
         val generation = AtomicReference<Job?>(null)
         val cancellationRequested = AtomicBoolean(false)
         fun cancelGeneration() {
@@ -72,7 +74,6 @@ class LocalModelProvider(
             return suspendCancellableCoroutine { continuation ->
                 // Observe cancellation on the caller Job itself. This is the owner of
                 // the request; the detached IO worker cannot be used as its signal.
-                val callerJob = continuation.context[Job]
                 val cancellationHandle = callerJob?.invokeOnCompletion(
                     onCancelling = true,
                     invokeImmediately = true
