@@ -167,6 +167,16 @@ class AssistantRunStore(context: Context) :
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val hasEncryptedOutputs = readableDatabase.rawQuery(
+            "SELECT EXISTS(SELECT 1 FROM assistant_runs WHERE output IS NOT NULL)",
+            null
+        ).use { cursor ->
+            check(cursor.moveToFirst())
+            cursor.getInt(0) == 1
+        }
+        check(!hasEncryptedOutputs) {
+            "کلید رمزنگاری تاریخچهٔ اجرا وجود ندارد؛ برای جلوگیری از از دست رفتن داده، کلید تازه ساخته نشد."
+        }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(KeyGenParameterSpec.Builder(
             KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT

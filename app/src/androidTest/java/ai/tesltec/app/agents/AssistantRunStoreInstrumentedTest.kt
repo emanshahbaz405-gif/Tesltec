@@ -55,6 +55,36 @@ class AssistantRunStoreInstrumentedTest {
         reopened.close()
     }
 
+    @Test fun missingKeystoreKeyFailsClosedWithoutDeletingEncryptedOutput() {
+        val original = AssistantRunStore(context)
+        val stepId = original.startStep("run_keystore", "personal", "conversation_keystore", "task_keystore", "general")
+        original.finishStep(stepId, "encrypted history must remain")
+        original.close()
+
+        val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        keyStore.deleteEntry("tesltec.assistant.runs.v1")
+
+        val reopened = AssistantRunStore(context)
+        org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            reopened.listProject("personal")
+        }
+        val keyStoreAfterFailure = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        assertFalse(keyStoreAfterFailure.containsAlias("tesltec.assistant.runs.v1"))
+
+        val raw = SQLiteDatabase.openDatabase(
+            context.getDatabasePath("tesltec_assistant_runs.db").absolutePath,
+            null,
+            SQLiteDatabase.OPEN_READONLY
+        )
+        val count = raw.rawQuery(
+            "SELECT COUNT(*) FROM assistant_runs WHERE id = ? AND output IS NOT NULL",
+            arrayOf(stepId)
+        ).use { cursor -> check(cursor.moveToFirst()); cursor.getInt(0) }
+        raw.close()
+        assertEquals(1, count)
+        reopened.close()
+    }
+
     @Test fun staleRunningStepsAreRecoveredAsFailedAtProcessStartup() {
         val store = AssistantRunStore(context)
         store.startStep("run_2", "personal", "conversation_2", "task_2", "general")
