@@ -78,9 +78,11 @@ Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeCancel(JNIEnv *,jobject,jlon
 extern "C" JNIEXPORT void JNICALL
 Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeClose(JNIEnv *,jobject,jlong raw) {
   auto *h=reinterpret_cast<EngineHandle *>(raw); if(!h) return;
-  std::lock_guard<std::mutex> lock(h->mutex);
-  if(h->sampler) llama_sampler_free(h->sampler);
-  if(h->context) llama_free(h->context);
-  if(h->model) llama_model_free(h->model);
+  {
+    std::lock_guard<std::mutex> lock(h->mutex);
+    if(h->sampler) { llama_sampler_free(h->sampler); h->sampler=nullptr; }
+    if(h->context) { llama_free(h->context); h->context=nullptr; }
+    if(h->model) { llama_model_free(h->model); h->model=nullptr; }
+  }
   delete h;
 }

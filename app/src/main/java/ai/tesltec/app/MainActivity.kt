@@ -718,6 +718,13 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     localModelProvider.value?.close()
                                     localModelProvider.value = null
                                     status.value = "مدل دریافت و صحت آن تأیید شد."
+                                },
+                                onModelRemoved = {
+                                    localModelProvider.value?.close()
+                                    localModelProvider.value = null
+                                    localModelEnabled.value = false
+                                    preferences.edit().putBoolean("local_model_enabled", false).apply()
+                                    status.value = "مدل حذف شد و حالت محلی غیرفعال شد."
                                 }
                             )
                             FlowRow(
