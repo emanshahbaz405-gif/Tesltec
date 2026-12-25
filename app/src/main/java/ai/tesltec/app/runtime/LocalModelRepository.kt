@@ -47,6 +47,7 @@ class LocalModelRepository(private val filesDir: File) {
             val total = connection.contentLengthLong.takeIf { it > 0 } ?: EXPECTED_BYTES
             val hash = MessageDigest.getInstance("SHA-256")
             var received = 0L
+            var lastReported = 0L
             connection.inputStream.use { input ->
                 FileOutputStream(part).use { output ->
                     val buffer = ByteArray(256 * 1024)
@@ -58,7 +59,10 @@ class LocalModelRepository(private val filesDir: File) {
                         check(received <= MAX_BYTES) { "حجم مدل از حد مجاز بیشتر است." }
                         hash.update(buffer, 0, n)
                         output.write(buffer, 0, n)
-                        onProgress(received, total)
+                        if (received - lastReported >= 4L * 1024 * 1024 || received >= total) {
+                            onProgress(received, total)
+                            lastReported = received
+                        }
                     }
                     output.fd.sync()
                 }
