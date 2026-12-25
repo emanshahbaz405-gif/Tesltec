@@ -12,6 +12,11 @@ on:
         required: false
         type: boolean
         default: false
+      package_release_apk:
+        description: "Build and upload a release APK signed with the protected Tesltec upload key"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -97,6 +102,56 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
           script: ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest,ai.tesltec.app.memory.EncryptedProjectMemoryStoreInstrumentedTest,ai.tesltec.app.documents.ProjectDocumentStoreInstrumentedTest,ai.tesltec.app.documents.PdfDocumentImporterInstrumentedTest,ai.tesltec.app.documents.DocxDocumentImporterInstrumentedTest,ai.tesltec.app.documents.XlsxDocumentImporterInstrumentedTest
+
+      - name: Prepare protected release signing key
+        if: github.event_name == 'workflow_dispatch' && inputs.package_release_apk == true
+        env:
+          TESLTEC_UPLOAD_KEYSTORE_BASE64: ${{ secrets.TESLTEC_UPLOAD_KEYSTORE_BASE64 }}
+          TESLTEC_UPLOAD_STORE_PASSWORD: ${{ secrets.TESLTEC_UPLOAD_STORE_PASSWORD }}
+          TESLTEC_UPLOAD_KEY_ALIAS: ${{ secrets.TESLTEC_UPLOAD_KEY_ALIAS }}
+          TESLTEC_UPLOAD_KEY_PASSWORD: ${{ secrets.TESLTEC_UPLOAD_KEY_PASSWORD }}
+          TESLTEC_UPLOAD_CERT_SHA256: ${{ secrets.TESLTEC_UPLOAD_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          test -n "$TESLTEC_UPLOAD_KEYSTORE_BASE64"
+          test -n "$TESLTEC_UPLOAD_STORE_PASSWORD"
+          test -n "$TESLTEC_UPLOAD_KEY_ALIAS"
+          test -n "$TESLTEC_UPLOAD_KEY_PASSWORD"
+          test -n "$TESLTEC_UPLOAD_CERT_SHA256"
+          echo "$TESLTEC_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/tesltec-release.jks"
+          chmod 600 "$RUNNER_TEMP/tesltec-release.jks"
+          echo "TESLTEC_UPLOAD_STORE_FILE=$RUNNER_TEMP/tesltec-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.package_release_apk == true
+        env:
+          TESLTEC_UPLOAD_STORE_PASSWORD: ${{ secrets.TESLTEC_UPLOAD_STORE_PASSWORD }}
+          TESLTEC_UPLOAD_KEY_ALIAS: ${{ secrets.TESLTEC_UPLOAD_KEY_ALIAS }}
+          TESLTEC_UPLOAD_KEY_PASSWORD: ${{ secrets.TESLTEC_UPLOAD_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Verify release certificate fingerprint
+        if: github.event_name == 'workflow_dispatch' && inputs.package_release_apk == true
+        env:
+          EXPECTED_CERT_SHA256: ${{ secrets.TESLTEC_UPLOAD_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/app-release.apk
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-cert.txt"
+          ACTUAL=$(awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print toupper($2); exit}' "$RUNNER_TEMP/apk-cert.txt" | tr -d ': ')
+          EXPECTED=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr '[:lower:]' '[:upper:]' | tr -d ': ')
+          test -n "$EXPECTED" && test "$ACTUAL" = "$EXPECTED"
+          echo "Release certificate fingerprint matches the pinned Tesltec key."
+
+      - name: Upload the signed release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.package_release_apk == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: tesltec-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Package the single debug APK after all validation passes
         if: github.event_name == 'workflow_dispatch' && inputs.package_apk == true
