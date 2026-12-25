@@ -23,13 +23,13 @@ This is an in-progress engineering project, not a release-ready APK. The authori
 
 ## Current validation
 
-The latest successful validation is [GitHub Actions run 173](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51306797309), on commit `e67e67ccc52a3c30b08a897efef2a1284e41f32d` on `main`.
+The latest successful validation is [GitHub Actions run 328](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51796727700), on commit `d82f5d060494b418d11107db0039fbf2a3ee3897` on `main` (2026-12-25).
 
-- Repository health check and pinned Aether ARM64 asset verification passed.
+- Repository health check, pinned Aether ARM64 asset verification, and native llama.cpp compilation for ARM64/x86_64 passed.
 - Aggregate `:core:testDebugUnitTest`, `:tools:testDebugUnitTest` and `:app:testDebugUnitTest` passed.
 - KVM access was enabled and verified on the GitHub-hosted runner; the API 36 x86_64 emulator booted successfully.
-- The selected `EncryptedProjectMemoryStoreInstrumentedTest`, `AssistantRunStoreInstrumentedTest` and `ToolAuditStoreInstrumentedTest` instrumentation classes ran; Gradle reported eight tests finished and `BUILD SUCCESSFUL`. Memory coverage includes schema migration, encrypted data preservation, project isolation, authenticated project binding and expiry cleanup.
-- This validates the selected persistence, encryption and audit tests in the emulator. It does not validate ARM64 PRoot/Alpine/Node execution on a physical phone.
+- Instrumentation passed for `EncryptedProjectMemoryStoreInstrumentedTest`, `AssistantRunStoreInstrumentedTest`, `ToolAuditStoreInstrumentedTest`, `ProjectDocumentStoreInstrumentedTest`, `PdfDocumentImporterInstrumentedTest`, `DocxDocumentImporterInstrumentedTest` and `XlsxDocumentImporterInstrumentedTest`. PDF coverage includes offline Persian/English OCR of scanned pages, selectable text, mixed pages and corrupt-file rejection.
+- This validates the selected persistence, encryption, audit, document-import and OCR tests in the emulator. It does not validate ARM64 PRoot/Alpine/Node execution or local llama.cpp inference on a physical phone.
 - Physical ARM64 Runtime acceptance remains outstanding.
 - APK packaging is intentionally omitted from routine CI. Instrumentation builds temporary test APKs internally, but no release APK artifact is produced or published.
 
