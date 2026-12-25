@@ -14,6 +14,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 interface LocalInferenceEngine : Closeable {
@@ -55,14 +56,17 @@ class LocalModelProvider(
         ensureLoaded()
         engine.resetCancellation()
         val generation = AtomicReference<Job?>(null)
+        val cancellationRequested = AtomicBoolean(false)
+        fun cancelGeneration() {
+            cancellationRequested.set(true)
+            engine.cancel()
+            generation.get()?.cancel()
+        }
         try {
             return suspendCancellableCoroutine { continuation ->
                 // Keep native generation detached from the caller Job: blocking JNI
                 // work must not prevent the caller from completing cancellation.
-                continuation.invokeOnCancellation {
-                    engine.cancel()
-                    generation.get()?.cancel()
-                }
+                continuation.invokeOnCancellation { cancelGeneration() }
                 val job = CoroutineScope(Dispatchers.IO).launch {
                     try {
                         val result = engine.generate(prompt, 512)
@@ -78,16 +82,15 @@ class LocalModelProvider(
                 }
                 generation.set(job)
                 // Cover cancellation between handler registration and job publication.
-                if (!continuation.isActive) {
-                    engine.cancel()
+                if (cancellationRequested.get() || !continuation.isActive) {
+                    cancelGeneration()
                     job.cancel()
                 }
             }
         } catch (cancelled: CancellationException) {
             // A second, synchronous safety net: cancellation is propagated to JNI
             // before this suspend function finishes and its caller can join.
-            engine.cancel()
-            generation.get()?.cancel()
+            cancelGeneration()
             throw cancelled
         }
     }
