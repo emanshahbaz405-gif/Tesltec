@@ -14,14 +14,25 @@ import kotlinx.coroutines.withContext
 class LocalModelRepository(private val filesDir: File) {
     private val directory get() = File(filesDir, "local-models")
     val modelFile get() = File(directory, MODEL_FILE)
+    @Volatile private var verifiedSignature: Pair<Long, Long>? = null
 
-    fun isModelInstalled(): Boolean = verifyFile(modelFile, MODEL_SHA256, MIN_BYTES, MAX_BYTES)
+    fun isModelInstalled(): Boolean {
+        if (!modelFile.isFile) { verifiedSignature = null; return false }
+        val signature = modelFile.length() to modelFile.lastModified()
+        if (signature == verifiedSignature) return true
+        val valid = verifyFile(modelFile, MODEL_SHA256, MIN_BYTES, MAX_BYTES)
+        verifiedSignature = if (valid) signature else null
+        return valid
+    }
 
     internal fun verifyFile(file: File, expectedHash: String, minBytes: Long, maxBytes: Long): Boolean =
         file.isFile && file.length() in minBytes..maxBytes &&
             runCatching { digest(file) == expectedHash }.getOrDefault(false)
 
-    fun deleteModel(): Boolean = !modelFile.exists() || modelFile.delete()
+    fun deleteModel(): Boolean {
+        verifiedSignature = null
+        return !modelFile.exists() || modelFile.delete()
+    }
 
     suspend fun download(onProgress: (Long, Long) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
         check(directory.exists() || directory.mkdirs()) { "ساخت پوشهٔ مدل ناموفق بود." }
@@ -57,6 +68,7 @@ class LocalModelRepository(private val filesDir: File) {
             check(received in MIN_BYTES..MAX_BYTES) { "اندازهٔ فایل مدل معتبر نیست." }
             if (modelFile.exists()) check(modelFile.delete()) { "جایگزینی مدل قبلی ناموفق بود." }
             check(part.renameTo(modelFile)) { "ثبت مدل دانلودشده ناموفق بود." }
+            verifiedSignature = modelFile.length() to modelFile.lastModified()
         } catch (failure: Throwable) {
             part.delete()
             throw failure
