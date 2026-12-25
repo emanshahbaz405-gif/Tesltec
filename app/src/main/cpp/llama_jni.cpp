@@ -44,7 +44,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeGenerate(JNIEnv *env,jobject,jlong raw,jstring rawPrompt,jint maxTokens) {
   auto *h=reinterpret_cast<EngineHandle *>(raw);
   if(!h||maxTokens<1||maxTokens>1024) return nullptr;
-  std::lock_guard<std::mutex> lock(h->mutex); h->cancelled.store(false);
+  std::lock_guard<std::mutex> lock(h->mutex);
   const auto prompt=fromJString(env,rawPrompt);
   if(prompt.empty()||prompt.size()>512*1024) return nullptr;
   const auto *vocab=llama_model_get_vocab(h->model);
@@ -70,6 +70,10 @@ Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeGenerate(JNIEnv *env,jobject
   }
   if(h->cancelled.load()) return nullptr;
   return env->NewStringUTF(output.c_str());
+}
+extern "C" JNIEXPORT void JNICALL
+Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeResetCancel(JNIEnv *,jobject,jlong raw) {
+  auto *h=reinterpret_cast<EngineHandle *>(raw); if(h) h->cancelled.store(false);
 }
 extern "C" JNIEXPORT void JNICALL
 Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeCancel(JNIEnv *,jobject,jlong raw) {
