@@ -91,3 +91,14 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
           script: ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest,ai.tesltec.app.memory.EncryptedProjectMemoryStoreInstrumentedTest,ai.tesltec.app.documents.ProjectDocumentStoreInstrumentedTest,ai.tesltec.app.documents.PdfDocumentImporterInstrumentedTest,ai.tesltec.app.documents.DocxDocumentImporterInstrumentedTest,ai.tesltec.app.documents.XlsxDocumentImporterInstrumentedTest
+
+      - name: Package the single debug APK after all validation passes
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Upload the single debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: tesltec-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
