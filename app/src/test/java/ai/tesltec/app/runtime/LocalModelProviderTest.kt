@@ -1,0 +1,63 @@
+package ai.tesltec.app.runtime
+
+import ai.tesltec.core.model.ModelMessage
+import java.io.Closeable
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class LocalModelProviderTest {
+    @get:Rule val temporary = TemporaryFolder()
+
+    @Test fun loadsModelOnceAndReturnsAssistantMessage() = runBlocking {
+        val model = File(temporary.root, "fixture.gguf").apply { writeText("fixture") }
+        val engine = FakeEngine()
+        val provider = LocalModelProvider(model, engine)
+        val first = provider.complete(listOf(ModelMessage("user", "سلام")))
+        val second = provider.complete(listOf(ModelMessage("user", "hello")))
+        assertEquals("assistant", first.role)
+        assertEquals("local response", first.content)
+        assertEquals("local response", second.content)
+        assertEquals(1, engine.loadCount.get())
+        assertEquals(2, engine.generateCount.get())
+    }
+
+    @Test fun coroutineCancellationReachesNativeEngine() = runBlocking {
+        val model = File(temporary.root, "fixture.gguf").apply { writeText("fixture") }
+        val engine = FakeEngine(blockGeneration = true)
+        val provider = LocalModelProvider(model, engine)
+        val job = launch { provider.complete(listOf(ModelMessage("user", "cancel me"))) }
+        assertTrue(engine.generationStarted.await(5, TimeUnit.SECONDS))
+        job.cancelAndJoin()
+        assertTrue(engine.cancelled)
+    }
+
+    private class FakeEngine(private val blockGeneration: Boolean = false) : LocalInferenceEngine {
+        val loadCount = AtomicInteger()
+        val generateCount = AtomicInteger()
+        val generationStarted = CountDownLatch(1)
+        private val releaseGeneration = CountDownLatch(1)
+        @Volatile var cancelled = false
+            private set
+
+        override fun load(path: String, contextSize: Int, threads: Int) { loadCount.incrementAndGet() }
+        override fun generate(prompt: String, maxTokens: Int): String {
+            generateCount.incrementAndGet()
+            generationStarted.countDown()
+            if (blockGeneration) releaseGeneration.await(10, TimeUnit.SECONDS)
+            return "local response"
+        }
+        override fun resetCancellation() { cancelled = false }
+        override fun cancel() { cancelled = true; releaseGeneration.countDown() }
+        override fun close() { releaseGeneration.countDown() }
+    }
+}

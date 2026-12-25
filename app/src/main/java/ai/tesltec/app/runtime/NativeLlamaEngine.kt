@@ -2,26 +2,26 @@ package ai.tesltec.app.runtime
 
 import java.io.Closeable
 
-internal class NativeLlamaEngine : Closeable {
+internal class NativeLlamaEngine : LocalInferenceEngine {
     private var handle: Long = 0L
 
     @Synchronized
-    fun load(path: String, contextSize: Int = 2048, threads: Int = 4) {
+    override fun load(path: String, contextSize: Int = 2048, threads: Int = 4) {
         check(handle == 0L)
         handle = nativeLoad(path, contextSize, threads)
         check(handle != 0L) { "بارگذاری موتور محلی ناموفق بود." }
     }
 
-    fun generate(prompt: String, maxTokens: Int = 512): String {
+    override fun generate(prompt: String, maxTokens: Int = 512): String {
         val current = synchronized(this) { handle }
         check(current != 0L) { "موتور محلی بارگذاری نشده است." }
         return nativeGenerate(current, prompt, maxTokens)
             ?: throw IllegalStateException("تولید متن محلی متوقف شد یا ناموفق بود.")
     }
 
-    fun resetCancellation() { synchronized(this) { handle }.takeIf { it != 0L }?.let(::nativeResetCancel) }
+    override fun resetCancellation() { synchronized(this) { handle }.takeIf { it != 0L }?.let(::nativeResetCancel) }
 
-    fun cancel() { synchronized(this) { handle }.takeIf { it != 0L }?.let(::nativeCancel) }
+    override fun cancel() { synchronized(this) { handle }.takeIf { it != 0L }?.let(::nativeCancel) }
 
     @Synchronized
     override fun close() {

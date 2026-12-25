@@ -12,10 +12,19 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+interface LocalInferenceEngine : Closeable {
+    fun load(path: String, contextSize: Int, threads: Int)
+    fun generate(prompt: String, maxTokens: Int): String
+    fun resetCancellation()
+    fun cancel()
+}
+
 /** Local-only llama.cpp provider. No credentials or network requests are used. */
-class LocalModelProvider(private val modelFile: File) : ModelProvider, Closeable {
+class LocalModelProvider(
+    private val modelFile: File,
+    private val engine: LocalInferenceEngine = NativeLlamaEngine()
+) : ModelProvider, Closeable {
     override val id = "local-llama-qwen3-0.6b"
-    private val engine = NativeLlamaEngine()
     @Volatile private var loaded = false
 
     private suspend fun ensureLoaded() = withContext(Dispatchers.IO) {
