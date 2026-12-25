@@ -19,6 +19,8 @@ class LocalModelRepository(private val filesDir: File) {
         modelFile.isFile && modelFile.length() in MIN_BYTES..MAX_BYTES &&
             runCatching { digest(modelFile) == MODEL_SHA256 }.getOrDefault(false)
 
+    fun deleteModel(): Boolean = !modelFile.exists() || modelFile.delete()
+
     suspend fun download(onProgress: (Long, Long) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
         check(directory.exists() || directory.mkdirs()) { "ساخت پوشهٔ مدل ناموفق بود." }
         val part = File(directory, "$MODEL_FILE.part")
