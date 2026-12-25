@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -37,7 +38,6 @@ class LocalModelProvider(
         }
     }
 
-    @OptIn(InternalCoroutinesApi::class)
     override suspend fun complete(messages: List<ModelMessage>): ModelMessage {
         require(messages.isNotEmpty())
         val prompt = buildString {
