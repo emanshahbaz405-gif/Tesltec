@@ -48,10 +48,10 @@ class LocalModelProvider(
         val prompt = buildString {
             messages.forEach { message ->
                 val role = if (message.role == "system" || message.role == "assistant") message.role else "user"
-                append("<|im_start|>").append(role).append('\\n')
-                    .append(message.content).append("<|im_end|>\\n")
+                append("<|im_start|>").append(role).append('\n')
+                    .append(message.content).append("<|im_end|>\n")
             }
-            append("<|im_start|>assistant\\n")
+            append("<|im_start|>assistant\n")
         }
         require(prompt.length <= 120_000) { "متن ورودی برای مدل محلی بیش از حد مجاز است." }
         ensureLoaded()
