@@ -21,7 +21,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 
 @Composable
-fun LocalModelSettingsPanel(repository: LocalModelRepository, onModelReady: () -> Unit) {
+fun LocalModelSettingsPanel(
+    repository: LocalModelRepository,
+    onModelReady: () -> Unit,
+    onModelRemoved: () -> Unit = {}
+) {
     val scope = rememberCoroutineScope()
     val progress = remember { mutableStateOf(0f) }
     val downloading = remember { mutableStateOf(false) }
