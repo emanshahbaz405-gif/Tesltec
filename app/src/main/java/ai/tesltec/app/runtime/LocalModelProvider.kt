@@ -4,13 +4,13 @@ import ai.tesltec.core.model.ModelMessage
 import ai.tesltec.core.model.ModelProvider
 import java.io.Closeable
 import java.io.File
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 interface LocalInferenceEngine : Closeable {
     fun load(path: String, contextSize: Int, threads: Int)
@@ -51,16 +51,22 @@ class LocalModelProvider(
         require(prompt.length <= 120_000) { "متن ورودی برای مدل محلی بیش از حد مجاز است." }
         ensureLoaded()
         engine.resetCancellation()
-        val job = currentCoroutineContext()[Job]
-        val cancellation = job?.invokeOnCompletion(onCancelling = true, invokeImmediately = true) { cause ->
-            if (cause is CancellationException) engine.cancel()
+        val context = currentCoroutineContext()
+        return suspendCancellableCoroutine { continuation ->
+            val generation = CoroutineScope(context + Dispatchers.IO).launch {
+                try {
+                    val result = engine.generate(prompt, 512)
+                    require(result.isNotBlank()) { "مدل محلی پاسخ خالی تولید کرد." }
+                    continuation.resume(ModelMessage("assistant", result))
+                } catch (failure: Throwable) {
+                    continuation.resumeWithException(failure)
+                }
+            }
+            continuation.invokeOnCancellation {
+                engine.cancel()
+                generation.cancel()
+            }
         }
-        return try {
-            val result = withContext(Dispatchers.IO) { engine.generate(prompt, 512) }
-            currentCoroutineContext().ensureActive()
-            require(result.isNotBlank()) { "مدل محلی پاسخ خالی تولید کرد." }
-            ModelMessage("assistant", result)
-        } finally { cancellation?.dispose() }
     }
 
     override fun close() { engine.close(); loaded = false }
