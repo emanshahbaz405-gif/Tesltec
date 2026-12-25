@@ -75,6 +75,7 @@ class LocalModelRepositoryTest {
         override fun connect() {}
         override fun disconnect() {}
         override fun usingProxy() = false
+        override fun getResponseCode() = 200
         override fun getInputStream() = ByteArrayInputStream(bytes)
         override fun getContentLengthLong() = bytes.size.toLong()
     }
