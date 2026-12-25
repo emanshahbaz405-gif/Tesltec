@@ -6,13 +6,13 @@ internal class NativeLlamaEngine : LocalInferenceEngine {
     private var handle: Long = 0L
 
     @Synchronized
-    override fun load(path: String, contextSize: Int = 2048, threads: Int = 4) {
+    override fun load(path: String, contextSize: Int, threads: Int) {
         check(handle == 0L)
         handle = nativeLoad(path, contextSize, threads)
         check(handle != 0L) { "بارگذاری موتور محلی ناموفق بود." }
     }
 
-    override fun generate(prompt: String, maxTokens: Int = 512): String {
+    override fun generate(prompt: String, maxTokens: Int): String {
         val current = synchronized(this) { handle }
         check(current != 0L) { "موتور محلی بارگذاری نشده است." }
         return nativeGenerate(current, prompt, maxTokens)
