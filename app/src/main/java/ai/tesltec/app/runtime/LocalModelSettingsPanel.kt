@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
 
 @Composable
 fun LocalModelSettingsPanel(repository: LocalModelRepository, onModelReady: () -> Unit) {
@@ -39,7 +40,7 @@ fun LocalModelSettingsPanel(repository: LocalModelRepository, onModelReady: () -
                     progress.value = 0f
                     message.value = "در حال دریافت و اعتبارسنجی مدل…"
                     scope.launch {
-                        runCatching { repository.download { done, total -> progress.value = (done.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f) } }
+                        runCatching { repository.download { done, total -> scope.launch(Dispatchers.Main.immediate) { progress.value = (done.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f) } } }
                             .onSuccess { message.value = "دانلود کامل و SHA-256 تأیید شد."; onModelReady() }
                             .onFailure { message.value = it.message ?: "دانلود ناموفق بود." }
                         downloading.value = false
