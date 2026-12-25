@@ -15,8 +15,23 @@ download_verified() {
   local expected_blob="$2"
   local output="$3"
   mkdir -p "$(dirname "${output}")"
-  curl --fail --location --silent --show-error --retry 3 \
-    "${AETHER_BASE}/${source_path}" --output "${output}"
+  local temporary="${output}.download"
+  local downloaded=false
+  local base
+  for base in "${AETHER_BASE}" "https://github.com/Zhou-Shilin/Aether/raw/${AETHER_COMMIT}"; do
+    if curl --fail --location --silent --show-error \
+      --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 90 \
+      "${base}/${source_path}" --output "${temporary}"; then
+      mv "${temporary}" "${output}"
+      downloaded=true
+      break
+    fi
+    rm -f "${temporary}"
+  done
+  if [[ "${downloaded}" != true ]]; then
+    echo "Unable to download ${source_path} from either pinned GitHub endpoint." >&2
+    exit 1
+  fi
   local actual_blob
   actual_blob="$(git hash-object "${output}")"
   if [[ "${actual_blob}" != "${expected_blob}" ]]; then
