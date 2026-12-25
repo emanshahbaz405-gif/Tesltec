@@ -4,19 +4,13 @@ import ai.tesltec.core.model.ModelMessage
 import ai.tesltec.core.model.ModelProvider
 import java.io.Closeable
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 interface LocalInferenceEngine : Closeable {
     fun load(path: String, contextSize: Int, threads: Int)
@@ -58,56 +52,29 @@ class LocalModelProvider(
         ensureLoaded()
         engine.resetCancellation()
 
-        val callerJob = currentCoroutineContext()[Job]
-        val generation = AtomicReference<Job?>(null)
-        val cancellationRequested = AtomicBoolean(false)
-        fun cancelGeneration() {
-            if (cancellationRequested.compareAndSet(false, true)) {
-                // JNI cancellation is deliberately lock-free and must happen before
-                // cancelling the detached worker, which may be inside a blocking call.
+        // Keep the blocking JNI call in the caller's structured coroutine.
+        // The IO context's Job is cancelled with the caller; its on-cancelling
+        // handler signals llama.cpp directly, without a detached worker Job.
+        return withContext(Dispatchers.IO) {
+            val generationJob = currentCoroutineContext()[Job]
+            val cancellationHandle = generationJob?.invokeOnCompletion(
+                onCancelling = true,
+                invokeImmediately = true
+            ) { cause ->
+                if (cause != null) engine.cancel()
+            }
+
+            try {
+                currentCoroutineContext().ensureActive()
+                val result = engine.generate(prompt, 512)
+                require(result.isNotBlank()) { "مدل محلی پاسخ خالی تولید کرد." }
+                ModelMessage("assistant", result)
+            } catch (cancelled: CancellationException) {
                 engine.cancel()
+                throw cancelled
+            } finally {
+                cancellationHandle?.dispose()
             }
-            generation.get()?.cancel()
-        }
-
-        try {
-            return suspendCancellableCoroutine { continuation ->
-                // Observe cancellation on the caller Job itself. This is the owner of
-                // the request; the detached IO worker cannot be used as its signal.
-                val cancellationHandle = callerJob?.invokeOnCompletion(
-                    onCancelling = true,
-                    invokeImmediately = true
-                ) { cause ->
-                    if (cause != null) cancelGeneration()
-                }
-                continuation.invokeOnCancellation { cancelGeneration() }
-
-                val worker = CoroutineScope(Dispatchers.IO).launch {
-                    try {
-                        val result = engine.generate(prompt, 512)
-                        require(result.isNotBlank()) { "مدل محلی پاسخ خالی تولید کرد." }
-                        if (continuation.isActive) {
-                            continuation.resume(ModelMessage("assistant", result))
-                        }
-                    } catch (failure: Throwable) {
-                        if (continuation.isActive) {
-                            continuation.resumeWithException(failure)
-                        }
-                    } finally {
-                        cancellationHandle?.dispose()
-                    }
-                }
-                generation.set(worker)
-
-                // Handle cancellation that raced with worker publication.
-                if (!continuation.isActive || cancellationRequested.get()) {
-                    cancelGeneration()
-                    worker.cancel()
-                }
-            }
-        } catch (cancelled: CancellationException) {
-            cancelGeneration()
-            throw cancelled
         }
     }
 
