@@ -4,8 +4,10 @@ import ai.tesltec.core.model.ModelMessage
 import ai.tesltec.core.model.ModelProvider
 import java.io.Closeable
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
@@ -13,6 +15,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicReference
 
 interface LocalInferenceEngine : Closeable {
@@ -53,31 +56,41 @@ class LocalModelProvider(
         require(prompt.length <= 120_000) { "متن ورودی برای مدل محلی بیش از حد مجاز است." }
         ensureLoaded()
         engine.resetCancellation()
-        val context = currentCoroutineContext()
-        return suspendCancellableCoroutine { continuation ->
-            val generation = AtomicReference<Job?>(null)
-            // Register before starting native work so cancellation cannot win the
-            // race against handler installation.
-            continuation.invokeOnCancellation {
-                engine.cancel()
-                generation.get()?.cancel()
-            }
-            val job = CoroutineScope(context + Dispatchers.IO).launch {
-                try {
-                    val result = engine.generate(prompt, 512)
-                    require(result.isNotBlank()) { "مدل محلی پاسخ خالی تولید کرد." }
-                    continuation.resume(ModelMessage("assistant", result))
-                } catch (failure: Throwable) {
-                    continuation.resumeWithException(failure)
+        val generation = AtomicReference<Job?>(null)
+        try {
+            return suspendCancellableCoroutine { continuation ->
+                // Keep native generation detached from the caller Job: blocking JNI
+                // work must not prevent the caller from completing cancellation.
+                continuation.invokeOnCancellation {
+                    engine.cancel()
+                    generation.get()?.cancel()
+                }
+                val job = CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val result = engine.generate(prompt, 512)
+                        require(result.isNotBlank()) { "مدل محلی پاسخ خالی تولید کرد." }
+                        if (continuation.isActive) {
+                            continuation.resume(ModelMessage("assistant", result))
+                        }
+                    } catch (failure: Throwable) {
+                        if (continuation.isActive) {
+                            continuation.resumeWithException(failure)
+                        }
+                    }
+                }
+                generation.set(job)
+                // Cover cancellation between handler registration and job publication.
+                if (!continuation.isActive) {
+                    engine.cancel()
+                    job.cancel()
                 }
             }
-            generation.set(job)
-            // Cancellation may have happened between handler registration and
-            // publishing the job reference.
-            if (!continuation.isActive) {
-                engine.cancel()
-                job.cancel()
-            }
+        } catch (cancelled: CancellationException) {
+            // A second, synchronous safety net: cancellation is propagated to JNI
+            // before this suspend function finishes and its caller can join.
+            engine.cancel()
+            generation.get()?.cancel()
+            throw cancelled
         }
     }
 
