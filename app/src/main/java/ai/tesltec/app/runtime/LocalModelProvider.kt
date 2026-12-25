@@ -4,18 +4,18 @@ import ai.tesltec.core.model.ModelMessage
 import ai.tesltec.core.model.ModelProvider
 import java.io.Closeable
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 
 interface LocalInferenceEngine : Closeable {
     fun load(path: String, contextSize: Int, threads: Int)
@@ -42,32 +42,46 @@ class LocalModelProvider(
         }
     }
 
+    @OptIn(InternalCoroutinesApi::class)
     override suspend fun complete(messages: List<ModelMessage>): ModelMessage {
         require(messages.isNotEmpty())
         val prompt = buildString {
             messages.forEach { message ->
                 val role = if (message.role == "system" || message.role == "assistant") message.role else "user"
-                append("<|im_start|>").append(role).append('\n')
-                    .append(message.content).append("<|im_end|>\n")
+                append("<|im_start|>").append(role).append('\\n')
+                    .append(message.content).append("<|im_end|>\\n")
             }
-            append("<|im_start|>assistant\n")
+            append("<|im_start|>assistant\\n")
         }
         require(prompt.length <= 120_000) { "متن ورودی برای مدل محلی بیش از حد مجاز است." }
         ensureLoaded()
         engine.resetCancellation()
+
         val generation = AtomicReference<Job?>(null)
         val cancellationRequested = AtomicBoolean(false)
         fun cancelGeneration() {
-            cancellationRequested.set(true)
-            engine.cancel()
+            if (cancellationRequested.compareAndSet(false, true)) {
+                // JNI cancellation is deliberately lock-free and must happen before
+                // cancelling the detached worker, which may be inside a blocking call.
+                engine.cancel()
+            }
             generation.get()?.cancel()
         }
+
         try {
             return suspendCancellableCoroutine { continuation ->
-                // Keep native generation detached from the caller Job: blocking JNI
-                // work must not prevent the caller from completing cancellation.
+                // Observe cancellation on the caller Job itself. This is the owner of
+                // the request; the detached IO worker cannot be used as its signal.
+                val callerJob = continuation.context[Job]
+                val cancellationHandle = callerJob?.invokeOnCompletion(
+                    onCancelling = true,
+                    invokeImmediately = true
+                ) { cause ->
+                    if (cause != null) cancelGeneration()
+                }
                 continuation.invokeOnCancellation { cancelGeneration() }
-                val job = CoroutineScope(Dispatchers.IO).launch {
+
+                val worker = CoroutineScope(Dispatchers.IO).launch {
                     try {
                         val result = engine.generate(prompt, 512)
                         require(result.isNotBlank()) { "مدل محلی پاسخ خالی تولید کرد." }
@@ -78,18 +92,19 @@ class LocalModelProvider(
                         if (continuation.isActive) {
                             continuation.resumeWithException(failure)
                         }
+                    } finally {
+                        cancellationHandle?.dispose()
                     }
                 }
-                generation.set(job)
-                // Cover cancellation between handler registration and job publication.
-                if (cancellationRequested.get() || !continuation.isActive) {
+                generation.set(worker)
+
+                // Handle cancellation that raced with worker publication.
+                if (!continuation.isActive || cancellationRequested.get()) {
                     cancelGeneration()
-                    job.cancel()
+                    worker.cancel()
                 }
             }
         } catch (cancelled: CancellationException) {
-            // A second, synchronous safety net: cancellation is propagated to JNI
-            // before this suspend function finishes and its caller can join.
             cancelGeneration()
             throw cancelled
         }
