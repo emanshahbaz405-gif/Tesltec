@@ -6,6 +6,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      package_apk:
+        description: "Build and upload one debug APK after all validation steps pass"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -93,9 +99,11 @@ jobs:
           script: ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest,ai.tesltec.app.memory.EncryptedProjectMemoryStoreInstrumentedTest,ai.tesltec.app.documents.ProjectDocumentStoreInstrumentedTest,ai.tesltec.app.documents.PdfDocumentImporterInstrumentedTest,ai.tesltec.app.documents.DocxDocumentImporterInstrumentedTest,ai.tesltec.app.documents.XlsxDocumentImporterInstrumentedTest
 
       - name: Package the single debug APK after all validation passes
+        if: github.event_name == 'workflow_dispatch' && inputs.package_apk == true
         run: ./gradlew --no-daemon :app:assembleDebug
 
       - name: Upload the single debug APK
+        if: github.event_name == 'workflow_dispatch' && inputs.package_apk == true
         uses: actions/upload-artifact@v4
         with:
           name: tesltec-debug-apk
