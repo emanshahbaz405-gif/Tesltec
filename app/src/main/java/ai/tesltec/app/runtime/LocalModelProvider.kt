@@ -7,6 +7,7 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -27,6 +28,7 @@ class LocalModelProvider(private val modelFile: File) : ModelProvider, Closeable
         }
     }
 
+    @OptIn(InternalCoroutinesApi::class)
     override suspend fun complete(messages: List<ModelMessage>): ModelMessage {
         require(messages.isNotEmpty())
         val prompt = buildString {
