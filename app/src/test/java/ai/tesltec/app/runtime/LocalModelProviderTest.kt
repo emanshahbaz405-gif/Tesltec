@@ -6,6 +6,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -35,7 +36,7 @@ class LocalModelProviderTest {
         val model = File(temporary.root, "fixture.gguf").apply { writeText("fixture") }
         val engine = FakeEngine(blockGeneration = true)
         val provider = LocalModelProvider(model, engine)
-        val job = launch { provider.complete(listOf(ModelMessage("user", "cancel me"))) }
+        val job = launch(Dispatchers.Default) { provider.complete(listOf(ModelMessage("user", "cancel me"))) }
         assertTrue("Native generation did not start", engine.generationStarted.await(5, TimeUnit.SECONDS))
         job.cancelAndJoin()
         assertTrue("Caller cancellation did not reach engine.cancel()", engine.cancelCalled.await(5, TimeUnit.SECONDS))
