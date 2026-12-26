@@ -36,6 +36,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -663,7 +664,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                             Text("اتصال هوش مصنوعی", fontWeight = FontWeight.SemiBold)
-                            Text(if (showSettings.value) "تنظیمات" else "بستن", color = Cyan, modifier = Modifier.clickable { showSettings.value = !showSettings.value })
+                            Text(if (showSettings.value) "بستن تنظیمات" else "تنظیمات", color = Cyan, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { showSettings.value = !showSettings.value })
                         }
                         if (showSettings.value) {
                             FlowRow(
@@ -841,18 +842,29 @@ private fun TesltecApp(activity: ComponentActivity) {
                     }
                 }
 
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = if (memoryEnabled.value) Color(0xFF12392F) else Color(0xFF382B24)),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.weight(1f)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("حافظهٔ پروژه", fontWeight = FontWeight.SemiBold)
-                                Text(if (memoryEnabled.value) "یادداشت‌های این پروژه به درخواست مدل افزوده می‌شوند." else "حافظه خاموش است و به مدل ارسال نمی‌شود.", color = Color(0xFF9FB3C2), fontSize = 10.sp)
+                                Text(
+                                    if (memoryEnabled.value) "روشن • یادداشت‌های پروژه در پاسخ‌گویی قابل استفاده‌اند."
+                                    else "خاموش • هیچ یادداشت پروژه‌ای به مدل فرستاده نمی‌شود.",
+                                    color = if (memoryEnabled.value) Color(0xFF8FE0B2) else Color(0xFFFFC18A),
+                                    fontSize = 11.sp
+                                )
                             }
-                            FilterChip(selected = memoryEnabled.value, onClick = {
-                                memoryEnabled.value = !memoryEnabled.value
-                                memoryPreferences.edit().putBoolean("enabled_${activeProjectId.value}", memoryEnabled.value).apply()
-                                setProviderStatus(if (memoryEnabled.value) "استفاده از حافظه با رضایت شما فعال شد." else "استفاده از حافظه غیرفعال شد.")
-                            }, label = { Text(if (memoryEnabled.value) "فعال" else "غیرفعال") })
+                            Switch(
+                                checked = memoryEnabled.value,
+                                onCheckedChange = { enabled ->
+                                    memoryEnabled.value = enabled
+                                    memoryPreferences.edit().putBoolean("enabled_${activeProjectId.value}", enabled).apply()
+                                    setProviderStatus(if (enabled) "حافظهٔ پروژه روشن شد." else "حافظهٔ پروژه خاموش شد.")
+                                }
+                            )
                         }
                         Text("یادداشت دستیار عمومی بین دستیارهای همین پروژه مشترک است؛ یادداشت دستیار تخصصی فقط به همان دستیار می‌رسد. وقتی حافظه فعال باشد، از پیام‌های دارای نشانهٔ ماندگاری پیشنهاد ساخته می‌شود؛ هیچ پیشنهادی بدون تأیید شما ذخیره نمی‌شود.", color = Color(0xFF9FB3C2), fontSize = 10.sp)
                         MemoryProposalPanel(
