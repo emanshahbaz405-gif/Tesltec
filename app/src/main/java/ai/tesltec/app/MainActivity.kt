@@ -87,6 +87,7 @@ import ai.tesltec.app.runtime.LocalModelProvider
 import ai.tesltec.app.runtime.LocalModelRepository
 import ai.tesltec.app.runtime.E5ModelRepository
 import ai.tesltec.app.runtime.E5TextEmbeddingProvider
+import ai.tesltec.app.runtime.E5ModelInstallPanel
 import ai.tesltec.app.runtime.LocalModelSettingsPanel
 import ai.tesltec.core.model.ProviderConfig
 import ai.tesltec.core.model.ProviderKind
@@ -516,6 +517,14 @@ private fun TesltecApp(activity: ComponentActivity) {
                     )
                 }
                 if (showDocuments.value) DocumentsPanel(activeProjectId.value)
+                E5ModelInstallPanel(
+                    context = context,
+                    repository = e5ModelRepository,
+                    enabled = !busy.value
+                ) {
+                    e5EmbeddingProvider.close()
+                    setProviderStatus("مدل E5 تأیید شد؛ بازیابی معنایی در درخواست‌های بعدی فعال می‌شود.")
+                }
                 if (showAssistantManager.value) {
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
