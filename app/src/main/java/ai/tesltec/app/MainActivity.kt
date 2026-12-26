@@ -258,6 +258,8 @@ private fun TesltecApp(activity: ComponentActivity) {
     val scope = rememberCoroutineScope()
     val provider = remember { mutableStateOf(runCatching { ProviderKind.valueOf(preferences.getString("provider", "OPENAI")!!) }.getOrDefault(ProviderKind.OPENAI)) }
     val model = remember { mutableStateOf(preferences.getString("model", "gpt-4.1-mini") ?: "gpt-4.1-mini") }
+    val customModelId = remember { mutableStateOf(model.value) }
+    val showModelPicker = remember { mutableStateOf(false) }
     val endpoint = remember { mutableStateOf(preferences.getString("endpoint_${provider.value.name}", if (provider.value == ProviderKind.OPENAI_COMPATIBLE) preferences.getString("endpoint", "") else "") ?: "") }
     val apiKeyInput = remember { mutableStateOf("") }
     val confirmDeleteProviderKey = remember { mutableStateOf(false) }
@@ -746,13 +748,30 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     )
                                 }
                             }
-                            OutlinedTextField(
-                                value = model.value,
-                                onValueChange = { model.value = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                label = { Text("شناسه مدل") },
-                                singleLine = true
-                            )
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    customModelId.value = model.value
+                                    showModelPicker.value = true
+                                },
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF17364A)),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("مدل انتخاب‌شده", color = Color(0xFFF2F7FA), fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            if (localModelEnabled.value) "مدل محلی نصب‌شده روی دستگاه"
+                                            else "مدل ارائه‌دهندهٔ انتخاب‌شده",
+                                            color = Color(0xFF9FB3C2), fontSize = 11.sp
+                                        )
+                                    }
+                                    Text("انتخاب مدل  ›", color = Cyan, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                             OutlinedTextField(
                                 value = endpoint.value,
                                 onValueChange = { endpoint.value = it },
@@ -840,6 +859,77 @@ private fun TesltecApp(activity: ComponentActivity) {
                             )
                         }
                     }
+                }
+
+                if (showModelPicker.value) {
+                    val suggestions = when {
+                        localModelEnabled.value -> if (localModelRepository.isModelInstalled())
+                            listOf(LocalModelRepository.MODEL_FILE.removeSuffix(".gguf")) else emptyList()
+                        provider.value == ProviderKind.OPENAI -> listOf("gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini")
+                        provider.value == ProviderKind.ANTHROPIC -> listOf("claude-3-5-haiku-latest", "claude-3-7-sonnet-latest")
+                        provider.value == ProviderKind.GEMINI -> listOf("gemini-2.5-flash", "gemini-2.5-pro")
+                        else -> listOf(model.value).filter { it.isNotBlank() }
+                    }
+                    AlertDialog(
+                        onDismissRequest = { showModelPicker.value = false },
+                        title = { Text("انتخاب مدل") },
+                        text = {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    if (localModelEnabled.value) "مدل‌های نصب‌شده روی دستگاه"
+                                    else "پیشنهادهای این ارائه‌دهنده؛ دسترسی نهایی به حساب سرویس بستگی دارد.",
+                                    color = Color(0xFF9FB3C2), fontSize = 11.sp
+                                )
+                                if (suggestions.isEmpty()) {
+                                    Text("مدل محلی نصب‌شده‌ای پیدا نشد. ابتدا مدل را از بخش موتور محلی دریافت کن.", color = Color(0xFFFFC18A))
+                                }
+                                suggestions.forEach { suggestion ->
+                                    TextButton(
+                                        onClick = {
+                                            model.value = suggestion
+                                            customModelId.value = suggestion
+                                            preferences.edit().putString("model", suggestion)
+                                                .putString("model_${provider.value.name}", suggestion).apply()
+                                            showModelPicker.value = false
+                                            setProviderStatus("مدل انتخاب شد؛ درخواست بعدی با همین انتخاب اجرا می‌شود.")
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(suggestion, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
+                                    }
+                                }
+                                if (!localModelEnabled.value) {
+                                    OutlinedTextField(
+                                        value = customModelId.value,
+                                        onValueChange = { customModelId.value = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("شناسهٔ مدل دیگر") },
+                                        singleLine = true
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            if (!localModelEnabled.value) {
+                                TextButton(onClick = {
+                                    val selected = customModelId.value.trim()
+                                    if (selected.matches(Regex("[A-Za-z0-9._:/-]{1,160}"))) {
+                                        model.value = selected
+                                        preferences.edit().putString("model", selected)
+                                            .putString("model_${provider.value.name}", selected).apply()
+                                        showModelPicker.value = false
+                                        setProviderStatus("شناسهٔ مدل ذخیره شد.")
+                                    } else {
+                                        setProviderStatus("شناسهٔ مدل معتبر نیست.", ProviderConnectionState.ERROR)
+                                    }
+                                }) { Text("ثبت انتخاب") }
+                            }
+                        },
+                        dismissButton = { TextButton(onClick = { showModelPicker.value = false }) { Text("انصراف") } }
+                    )
                 }
 
                 Card(
