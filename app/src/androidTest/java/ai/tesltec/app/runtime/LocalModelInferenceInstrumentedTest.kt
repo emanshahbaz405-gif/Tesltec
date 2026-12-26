@@ -46,6 +46,16 @@ class LocalModelInferenceInstrumentedTest {
             ).content
             assertTrue("Persian inference did not return the expected result: $persian",
                 Regex("(?<![0-9])4(?![0-9])|۴").containsMatchIn(persian))
+
+            val longSystem = List(220) { "این بخش برای بررسی پردازش ورودی بلند در موتور زبانی محلی است." }.joinToString(" ")
+            val longPromptAnswer = provider.complete(
+                listOf(
+                    ModelMessage("system", longSystem),
+                    ModelMessage("user", "فقط عدد حاصل جمع ۲ و ۲ را بنویس.")
+                )
+            ).content
+            assertTrue("Long-prompt inference failed: $longPromptAnswer",
+                Regex("(?<![0-9])4(?![0-9])|۴").containsMatchIn(longPromptAnswer))
         } finally {
             provider.close()
         }
