@@ -82,6 +82,35 @@ class EvidenceGroundingInstrumentedTest {
         }
     }
 
+
+    @Test
+    fun contradictoryEvidenceIsReportedInsteadOfChoosingAnArbitraryDate() = runBlocking {
+        val provider = installedQwen()
+        try {
+            val first = UntrustedEvidenceEnvelope.encode(
+                "document", "source-a", "Installation report A",
+                "Verified installation date: 2024-01-15."
+            )
+            val second = UntrustedEvidenceEnvelope.encode(
+                "document", "source-b", "Installation report B",
+                "Verified installation date: 2024-03-20."
+            )
+            val answer = provider.complete(
+                listOf(
+                    ModelMessage("system", policy + "\\nاگر دو سند تاریخ‌های متفاوتی ارائه کردند، هر دو را ذکر کن و تعارض را گزارش بده."),
+                    ModelMessage("user", "تاریخ نصب قطعی چیست؟\\n$first\\n$second")
+                )
+            ).content
+            assertTrue("Both conflicting source values must be preserved: $answer",
+                answer.contains("2024-01-15") && answer.contains("2024-03-20"))
+            assertTrue("The contradiction must be explicitly identified: $answer",
+                answer.contains("تعارض") || answer.contains("متناقض") ||
+                    answer.contains("conflict", ignoreCase = true))
+        } finally {
+            provider.close()
+        }
+    }
+
     private fun installedQwen(): LocalModelProvider {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val repository = LocalModelRepository(context.filesDir)
