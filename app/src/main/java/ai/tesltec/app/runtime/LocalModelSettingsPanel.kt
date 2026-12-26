@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import ai.tesltec.core.model.ModelMessage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -31,17 +32,18 @@ fun LocalModelSettingsPanel(
     val scope = rememberCoroutineScope()
     val progress = remember { mutableStateOf(0f) }
     val downloading = remember { mutableStateOf(false) }
+    val testing = remember { mutableStateOf(false) }
     val downloadJob = remember { mutableStateOf<Job?>(null) }
     val installed = remember { mutableStateOf(repository.isModelInstalled()) }
     val message = remember { mutableStateOf(if (installed.value) "مدل دریافت و SHA-256 آن تأیید شده است." else "مدل محلی هنوز دریافت نشده است.") }
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("موتور هوش مصنوعی محلی • ARM64", color = Color.White)
-            Text("حدود ۴۲۹ مگابایت؛ جدا از APK و در فضای خصوصی برنامه ذخیره می‌شود.", color = Color(0xFF9FB3C2), fontSize = 11.sp)
+            Text("موتور زبانی مستقل Qwen3 • ARM64", color = Color(0xFF42D6E8))
+            Text("مدل Qwen3-0.6B-Q4_0 از منبع رسمی ggml-org؛ حدود ۴۲۹ مگابایت. جدا از E5 و APK در فضای خصوصی برنامه ذخیره می‌شود.", color = Color(0xFF9FB3C2), fontSize = 11.sp)
             if (downloading.value) LinearProgressIndicator(progress = { progress.value }, modifier = Modifier.fillMaxWidth())
             Text(message.value, color = Color(0xFF9FB3C2), fontSize = 11.sp)
             Button(
-                enabled = !downloading.value,
+                enabled = !downloading.value && !testing.value,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     downloading.value = true
@@ -60,7 +62,38 @@ fun LocalModelSettingsPanel(
                         }
                     }
                 }
-            ) { Text("دریافت / بررسی مدل") }
+             ) { Text("دریافت و اعتبارسنجی مدل زبانی Qwen") }
+            if (installed.value) {
+                Button(
+                    enabled = !downloading.value && !testing.value,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        testing.value = true
+                        message.value = "در حال بارگذاری Qwen و آزمون استنتاج فارسی با ورودی بلند…"
+                        scope.launch {
+                            val localProvider = LocalModelProvider(repository.modelFile)
+                            try {
+                                val longSystem = List(220) { "این بخش برای بررسی پردازش ورودی بلند در موتور زبانی محلی است." }.joinToString(" ")
+                                val answer = localProvider.complete(
+                                    listOf(
+                                        ModelMessage("system", longSystem),
+                                        ModelMessage("user", "فقط عدد حاصل جمع ۲ و ۲ را بنویس.")
+                                    )
+                                ).content
+                                check(Regex("(?<![0-9])4(?![0-9])|۴").containsMatchIn(answer)) {
+                                    "مدل پاسخ مورد انتظار را تولید نکرد: " + answer
+                                }
+                                message.value = "آزمون واقعی Qwen موفق شد؛ بارگذاری مدل، پردازش ورودی بلند و پاسخ فارسی تأیید شد."
+                            } catch (failure: Throwable) {
+                                message.value = "آزمون اجرای Qwen ناموفق: " + (failure.message ?: "خطای نامشخص")
+                            } finally {
+                                localProvider.close()
+                                testing.value = false
+                            }
+                        }
+                    }
+                ) { Text(if (testing.value) "در حال آزمون Qwen…" else "آزمون بارگذاری و پاسخ Qwen روی همین گوشی") }
+            }
             if (downloading.value) {
                 Button(
                     onClick = { downloadJob.value?.cancel() },
@@ -69,7 +102,7 @@ fun LocalModelSettingsPanel(
             }
             if (installed.value) {
                 Button(
-                    enabled = !downloading.value,
+                    enabled = !downloading.value && !testing.value,
                     onClick = {
                         if (repository.deleteModel()) {
                             installed.value = false
