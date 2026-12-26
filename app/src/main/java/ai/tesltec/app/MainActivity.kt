@@ -1352,10 +1352,10 @@ private fun TesltecApp(activity: ComponentActivity) {
                                                 ModelMessage(
                                                     "system",
                                                     """برای درخواست کاربر یک برنامهٔ اجرایی JSON بساز. فقط JSON مطابق قرارداد زیر خروجی بده؛ هیچ ابزار یا تغییری را اجرا نکن.
-schemaVersion=1، projectId دقیقاً \"${activeProjectId.value}\"، intent رشته، steps آرایه ۱ تا ۸ مرحله.
+schemaVersion=1، projectId دقیقاً "${activeProjectId.value}"، intent رشته، steps آرایه ۱ تا ۸ مرحله.
 هر مرحله: id یکتا، assistantId فقط از این شناسه‌ها: ${descriptors.joinToString { it.id }}؛ domain یکی از GENERAL, SOFTWARE, ELEVATOR, BUSINESS, RESEARCH؛ objective؛ dependsOn فقط شناسه مراحل قبلی؛ toolIds آرایه شناسه ابزارهای صرفاً پیشنهادی؛ risk یکی از READ_ONLY, REVERSIBLE_WRITE, IRREVERSIBLE_WRITE؛ requiresApproval بولی.
 ترتیب مراحل را رعایت کن. برای کارهای مبهم یا صرفاً پاسخ‌گویی یک مرحله عمومی کافی است. عملیات نوشتنی را فقط پیشنهاد بده و اجرا نکن.
-قالب: {\"schemaVersion\":1,\"projectId\":\"${activeProjectId.value}\",\"intent\":\"...\",\"steps\":[{\"id\":\"step1\",\"assistantId\":\"general\",\"domain\":\"GENERAL\",\"objective\":\"...\",\"dependsOn\":[],\"toolIds\":[],\"risk\":\"READ_ONLY\",\"requiresApproval\":false}]}"""
+قالب: {"schemaVersion":1,"projectId":"${activeProjectId.value}","intent":"...","steps":[{"id":"step1","assistantId":"general","domain":"GENERAL","objective":"...","dependsOn":[],"toolIds":[],"risk":"READ_ONLY","requiresApproval":false}]}"""
                                                 ),
                                                 ModelMessage("user", text)
                                             )
