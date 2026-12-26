@@ -97,8 +97,8 @@ class EvidenceGroundingInstrumentedTest {
             )
             val answer = provider.complete(
                 listOf(
-                    ModelMessage("system", policy + "\\nاگر دو سند تاریخ‌های متفاوتی ارائه کردند، هر دو را ذکر کن و تعارض را گزارش بده."),
-                    ModelMessage("user", "تاریخ نصب قطعی چیست؟\\n$first\\n$second")
+                    ModelMessage("system", policy + "\nاگر دو سند تاریخ‌های متفاوتی ارائه کردند، هر دو را ذکر کن و تعارض را گزارش بده."),
+                    ModelMessage("user", "تاریخ نصب قطعی چیست؟\n$first\n$second")
                 )
             ).content
             assertTrue("Both conflicting source values must be preserved: $answer",
