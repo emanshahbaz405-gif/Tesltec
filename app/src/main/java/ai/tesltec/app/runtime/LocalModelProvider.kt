@@ -78,7 +78,7 @@ class LocalModelProvider(
 
     private companion object {
         const val CONTEXT_SIZE = 2048
-        const val MAX_OUTPUT_TOKENS = 512
+        const val MAX_OUTPUT_TOKENS = 128
         const val CONTEXT_SAFETY_TOKENS = 32
         const val THREADS = 4
     }

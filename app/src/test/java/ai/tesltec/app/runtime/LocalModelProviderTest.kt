@@ -30,6 +30,7 @@ class LocalModelProviderTest {
         assertEquals("local response", second.content)
         assertEquals(1, engine.loadCount.get())
         assertEquals(2, engine.generateCount.get())
+        assertTrue("Qwen generation limit must stay bounded for CI devices", engine.maxTokens <= 128)
     }
 
     @Test fun coroutineCancellationReachesNativeEngine() = runBlocking {
@@ -46,6 +47,8 @@ class LocalModelProviderTest {
     private class FakeEngine(private val blockGeneration: Boolean = false) : LocalInferenceEngine {
         val loadCount = AtomicInteger()
         val generateCount = AtomicInteger()
+        @Volatile var maxTokens = Int.MAX_VALUE
+            private set
         val generationStarted = CountDownLatch(1)
         private val releaseGeneration = CountDownLatch(1)
         val cancelCalled = CountDownLatch(1)
@@ -56,6 +59,7 @@ class LocalModelProviderTest {
         override fun countTokens(prompt: String): Int = (prompt.length + 3) / 4
         override fun generate(prompt: String, maxTokens: Int): String {
             generateCount.incrementAndGet()
+            this.maxTokens = minOf(this.maxTokens, maxTokens)
             generationStarted.countDown()
             if (blockGeneration) releaseGeneration.await(10, TimeUnit.SECONDS)
             return "local response"
