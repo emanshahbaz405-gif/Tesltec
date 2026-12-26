@@ -142,11 +142,11 @@ Java_ai_tesltec_app_runtime_NativeE5Engine_nativeLoad(
     throwState(env, "بارگذاری مدل برداری E5 ناموفق بود.");
     return 0;
   }
-  if (!llama_model_has_encoder(handle->model)) {
-    LOGE("E5 GGUF does not expose an encoder");
+  if (llama_model_has_encoder(handle->model) && llama_model_has_decoder(handle->model)) {
+    LOGE("encoder-decoder models are not supported by the E5 embedding path");
     llama_model_free(handle->model);
     handle->model = nullptr;
-    throwState(env, "فایل انتخاب‌شده یک مدل encoder معتبر E5 نیست.");
+    throwState(env, "مدل‌های encoder-decoder در مسیر برداری E5 پشتیبانی نمی‌شوند.");
     return 0;
   }
   handle->dimensions = llama_model_n_embd(handle->model);
@@ -210,10 +210,10 @@ Java_ai_tesltec_app_runtime_NativeE5Engine_nativeEmbed(
   }
   tokens.resize(static_cast<size_t>(count));
   auto batch = llama_batch_get_one(tokens.data(), count);
-  const int32_t encodeResult = llama_encode(handle->context, batch);
-  if (encodeResult != 0) {
-    LOGE("E5 encoder execution failed: %d", encodeResult);
-    throwState(env, "اجرای encoder مدل E5 ناموفق بود.");
+  const int32_t decodeResult = llama_decode(handle->context, batch);
+  if (decodeResult != 0) {
+    LOGE("E5 embedding decode execution failed: %d", decodeResult);
+    throwState(env, "اجرای مسیر برداری مدل E5 ناموفق بود.");
     return nullptr;
   }
   const float *pooled = llama_get_embeddings_seq(handle->context, 0);
