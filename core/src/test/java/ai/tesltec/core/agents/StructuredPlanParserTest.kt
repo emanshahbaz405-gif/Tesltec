@@ -41,7 +41,13 @@ class StructuredPlanParserTest {
     }
 
     @Test fun rejectsDuplicateStepIds() {
-        val json = basePlan().replace("\"id\":\"inspect\"", "\"id\":\"later\"")
+        val json = """{
+          "schemaVersion":1,"projectId":"tesltec","intent":"بررسی",
+          "steps":[
+            {"id":"same","assistantId":"general","domain":"GENERAL","objective":"اول","dependsOn":[],"toolIds":[],"risk":"READ_ONLY","requiresApproval":false},
+            {"id":"same","assistantId":"coding","domain":"SOFTWARE","objective":"دوم","dependsOn":["same"],"toolIds":[],"risk":"READ_ONLY","requiresApproval":false}
+          ]
+        }"""
         assertRejected { StructuredPlanParser.parse(json, "tesltec", assistants) }
     }
 
