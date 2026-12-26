@@ -5,16 +5,14 @@ import androidx.test.platform.app.InstrumentationRegistry
 import ai.tesltec.core.model.ModelMessage
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
  * Exercises the real JNI/llama.cpp inference path.
  *
- * CI emulators do not contain the user's private, downloaded GGUF model, so this test is
- * assumption-skipped there. On the physical ARM64 device it runs only when the pinned,
- * SHA-256-verified model is already installed in the target app's private files directory.
+ * Requires the pinned, SHA-256-verified GGUF model in the target app's private files directory.
+ * CI provisions the exact model before running this test; absence is a hard failure.
  */
 @RunWith(AndroidJUnit4::class)
 class LocalModelInferenceInstrumentedTest {
@@ -22,8 +20,8 @@ class LocalModelInferenceInstrumentedTest {
     fun installedModelGeneratesEnglishAndPersianAnswers() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val repository = LocalModelRepository(context.filesDir)
-        assumeTrue(
-            "Local GGUF is not installed; run this acceptance test on a device with the verified model.",
+        assertTrue(
+            "CI/device acceptance requires the pinned, SHA-256-verified Qwen model in app-private storage.",
             repository.isModelInstalled()
         )
 
