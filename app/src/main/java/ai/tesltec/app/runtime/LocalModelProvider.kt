@@ -23,10 +23,13 @@ interface LocalInferenceEngine : Closeable {
 /** Local-only llama.cpp provider. No credentials or network requests are used. */
 class LocalModelProvider(
     private val modelFile: File,
-    private val engine: LocalInferenceEngine = NativeLlamaEngine()
+    private val engine: LocalInferenceEngine = NativeLlamaEngine(),
+    private val maxOutputTokens: Int = DEFAULT_MAX_OUTPUT_TOKENS
 ) : ModelProvider, Closeable {
     override val id = "local-llama-qwen3-0.6b"
     @Volatile private var loaded = false
+
+    init { require(maxOutputTokens in 1..DEFAULT_MAX_OUTPUT_TOKENS) }
 
     private suspend fun ensureLoaded() = withContext(Dispatchers.IO) {
         if (!loaded) synchronized(engine) {
@@ -44,7 +47,7 @@ class LocalModelProvider(
         ensureLoaded()
         val prompt = LocalPromptBuilder(
             countTokens = engine::countTokens,
-            maxInputTokens = CONTEXT_SIZE - MAX_OUTPUT_TOKENS - CONTEXT_SAFETY_TOKENS
+            maxInputTokens = CONTEXT_SIZE - maxOutputTokens - CONTEXT_SAFETY_TOKENS
         ).build(messages)
         engine.resetCancellation()
 
@@ -62,7 +65,7 @@ class LocalModelProvider(
 
             try {
                 currentCoroutineContext().ensureActive()
-                val result = engine.generate(prompt, MAX_OUTPUT_TOKENS)
+                val result = engine.generate(prompt, maxOutputTokens)
                 require(result.isNotBlank()) { "مدل محلی پاسخ خالی تولید کرد." }
                 ModelMessage("assistant", result)
             } catch (cancelled: CancellationException) {
@@ -78,8 +81,8 @@ class LocalModelProvider(
 
     private companion object {
         const val CONTEXT_SIZE = 2048
-        const val MAX_OUTPUT_TOKENS = 32
+        const val DEFAULT_MAX_OUTPUT_TOKENS = 512
         const val CONTEXT_SAFETY_TOKENS = 32
-        const val THREADS = 2
+        const val THREADS = 4
     }
 }

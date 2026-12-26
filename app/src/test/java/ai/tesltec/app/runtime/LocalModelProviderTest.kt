@@ -22,7 +22,7 @@ class LocalModelProviderTest {
     @Test fun loadsModelOnceAndReturnsAssistantMessage() = runBlocking {
         val model = File(temporary.root, "fixture.gguf").apply { writeText("fixture") }
         val engine = FakeEngine()
-        val provider = LocalModelProvider(model, engine)
+        val provider = LocalModelProvider(model, engine, maxOutputTokens = 32)
         val first = provider.complete(listOf(ModelMessage("user", "سلام")))
         val second = provider.complete(listOf(ModelMessage("user", "hello")))
         assertEquals("assistant", first.role)
@@ -31,7 +31,7 @@ class LocalModelProviderTest {
         assertEquals(1, engine.loadCount.get())
         assertEquals(2, engine.generateCount.get())
         assertTrue("Qwen generation limit must stay bounded for CI devices", engine.maxTokens <= 32)
-        assertEquals(2, engine.loadThreads)
+        assertEquals(4, engine.loadThreads)
     }
 
     @Test fun coroutineCancellationReachesNativeEngine() = runBlocking {

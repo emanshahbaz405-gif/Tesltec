@@ -9,7 +9,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Exercises the real JNI/llama.cpp inference path.
+ * Exercises the real JNI/llama.cpp inference path with short, bounded responses.
  *
  * Requires the pinned, SHA-256-verified GGUF model in the target app's private files directory.
  * CI provisions the exact model before running this test; absence is a hard failure.
@@ -25,7 +25,10 @@ class LocalModelInferenceInstrumentedTest {
             repository.isModelInstalled()
         )
 
-        val provider = LocalModelProvider(repository.modelFile)
+        // CI emulator is CPU-constrained. Keep this smoke test to the two required
+        // language assertions and cap generation; long-context stress belongs in
+        // a separate physical-device/performance test.
+        val provider = LocalModelProvider(repository.modelFile, maxOutputTokens = 96)
         try {
             val english = provider.complete(
                 listOf(
@@ -44,7 +47,6 @@ class LocalModelInferenceInstrumentedTest {
             ).content
             assertTrue("Persian inference did not return the expected result: $persian",
                 Regex("(?<![0-9])4(?![0-9])|۴").containsMatchIn(persian))
-
         } finally {
             provider.close()
         }
