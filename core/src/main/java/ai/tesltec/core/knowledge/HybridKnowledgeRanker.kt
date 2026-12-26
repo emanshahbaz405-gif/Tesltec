@@ -93,7 +93,7 @@ class HybridKnowledgeRanker(
                 .thenByDescending { it.candidate.id })
             .take(limit)
         return KnowledgeRetrievalResult(
-            if (semantic == null) RetrievalMode.LEXICAL_FALLBACK else RetrievalMode.HYBRID,
+            if (semanticCosines == null) RetrievalMode.LEXICAL_FALLBACK else RetrievalMode.HYBRID,
             ranked
         )
     }
