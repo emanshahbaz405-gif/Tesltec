@@ -131,16 +131,13 @@ jobs:
             adb shell run-as ai.tesltec.app cp /data/local/tmp/tesltec-e5.gguf files/embedding-models/multilingual-e5-small-q8_0.gguf
             test -s "${RUNNER_TEMP}/qwen-model/Qwen3-0.6B-Q4_0.gguf"
             adb push "${RUNNER_TEMP}/qwen-model/Qwen3-0.6B-Q4_0.gguf" /data/local/tmp/tesltec-qwen.gguf
-            APP_DATA_DIR="$(adb shell run-as ai.tesltec.app pwd | tr -d '\r')"
-            APP_FILES_DIR="$APP_DATA_DIR/files"
-            QWEN_APP_PATH="$APP_FILES_DIR/local-models/Qwen3-0.6B-Q4_0.gguf"
-            adb shell run-as ai.tesltec.app mkdir -p "$APP_FILES_DIR/local-models"
-            adb shell run-as ai.tesltec.app cp /data/local/tmp/tesltec-qwen.gguf "$QWEN_APP_PATH"
-            adb shell run-as ai.tesltec.app test -s "$QWEN_APP_PATH"
-            APP_QWEN_SHA="$(adb shell run-as ai.tesltec.app sha256sum "$QWEN_APP_PATH" | awk '{print $1}' | tr -d '\r')"
+            adb shell run-as ai.tesltec.app mkdir -p files/local-models
+            adb shell run-as ai.tesltec.app cp /data/local/tmp/tesltec-qwen.gguf files/local-models/Qwen3-0.6B-Q4_0.gguf
+            adb shell run-as ai.tesltec.app test -s files/local-models/Qwen3-0.6B-Q4_0.gguf
+            APP_QWEN_SHA="$(adb shell run-as ai.tesltec.app sha256sum files/local-models/Qwen3-0.6B-Q4_0.gguf | awk '{print $1}' | tr -d '\r')"
             test "$APP_QWEN_SHA" = "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
-            echo "Verified Qwen in target app filesDir: $QWEN_APP_PATH"
-            adb shell run-as ai.tesltec.app ls -l "$QWEN_APP_PATH"
+            echo "Verified Qwen in target app filesDir using run-as relative path"
+            adb shell run-as ai.tesltec.app ls -l files/local-models/Qwen3-0.6B-Q4_0.gguf
             ./gradlew --no-daemon :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest,ai.tesltec.app.memory.EncryptedProjectMemoryStoreInstrumentedTest,ai.tesltec.app.documents.ProjectDocumentStoreInstrumentedTest,ai.tesltec.app.documents.PdfDocumentImporterInstrumentedTest,ai.tesltec.app.documents.DocxDocumentImporterInstrumentedTest,ai.tesltec.app.documents.XlsxDocumentImporterInstrumentedTest,ai.tesltec.app.runtime.E5EmbeddingInstrumentedTest"
             bash .github/scripts/run-qwen-instrumentation.sh
       - name: Upload Qwen instrumentation diagnostics
