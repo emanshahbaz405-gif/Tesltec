@@ -113,15 +113,35 @@ def main() -> None:
     reference_scores = reference[:query_count] @ reference[query_count:].T
     converted_scores = converted[:query_count] @ converted[query_count:].T
     maximum_score_delta = float(np.abs(reference_scores - converted_scores).max())
-    reference_rankings = np.argsort(-reference_scores, axis=1)
-    converted_rankings = np.argsort(-converted_scores, axis=1)
-    if not np.array_equal(reference_rankings, converted_rankings):
-        raise AssertionError(
-            "GGUF retrieval ranking differs from the original Hugging Face reference."
-        )
     if maximum_score_delta > 0.005:
         raise AssertionError(
             f"Maximum retrieval-score delta {maximum_score_delta:.6f} exceeds 0.005."
+        )
+
+    reference_rankings = np.argsort(-reference_scores, axis=1)
+    converted_rankings = np.argsort(-converted_scores, axis=1)
+    if not np.array_equal(reference_rankings, converted_rankings):
+        diagnostics = []
+        for index, query in enumerate(QUERIES):
+            diagnostics.append({
+                "query": query,
+                "reference_top5": [
+                    {"passage_index": int(p), "score": float(reference_scores[index, p])}
+                    for p in reference_rankings[index, :5]
+                ],
+                "gguf_top5": [
+                    {"passage_index": int(p), "score": float(converted_scores[index, p])}
+                    for p in converted_rankings[index, :5]
+                ],
+                "top1_match": bool(reference_rankings[index, 0] == converted_rankings[index, 0]),
+            })
+        raise AssertionError(
+            "GGUF retrieval ranking differs from the original Hugging Face reference. "
+            + json.dumps({
+                "minimum_vector_cosine": minimum_vector_cosine,
+                "maximum_score_delta": maximum_score_delta,
+                "ranking_diagnostics": diagnostics,
+            }, ensure_ascii=False)
         )
 
     print(json.dumps({
