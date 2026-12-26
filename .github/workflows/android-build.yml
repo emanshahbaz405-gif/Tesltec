@@ -4,6 +4,11 @@ name: Android validation
 on:
   push:
     branches: [main]
+    # Workflow/script-only changes use their focused checks; application changes retain full validation.
+    paths-ignore:
+      - '.github/**'
+      - 'docs/**'
+      - 'README*'
   pull_request:
   workflow_dispatch:
     inputs:
