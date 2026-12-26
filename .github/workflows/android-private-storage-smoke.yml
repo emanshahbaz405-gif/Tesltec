@@ -5,11 +5,17 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/android-private-storage-smoke.yml'
+      - 'app/**'
+      - 'core/**'
+      - 'tools/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradlew'
   workflow_dispatch:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: android-private-storage-smoke
@@ -18,27 +24,41 @@ concurrency:
 jobs:
   private-storage-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 25
     steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
 
-      - name: Download existing APK only (no Gradle build)
-        uses: actions/download-artifact@v4
-        with:
-          name: tesltec-release-apk
-          run-id: 51922582015
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/tesltec-apk
+      # This is a CI-only debuggable APK. It is not signed with the release
+      # keystore, uploaded as a release, or installed on the user's phone.
+      - name: Build CI-only debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug -x :app:prepareOcrModels
+          install -D app/build/outputs/apk/debug/app-debug.apk "${RUNNER_TEMP}/tesltec-apk/app-debug.apk"
+          test -s "${RUNNER_TEMP}/tesltec-apk/app-debug.apk"
+          stat -c 'CI debug APK bytes: %s' "${RUNNER_TEMP}/tesltec-apk/app-debug.apk"
 
       - name: Create a tiny deterministic test payload
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "${RUNNER_TEMP}/private-storage-test"
-          printf 'Tesltec private storage smoke test v1\n' > "${RUNNER_TEMP}/private-storage-test/payload.bin"
+          printf 'Tesltec private storage smoke test v2\n' > "${RUNNER_TEMP}/private-storage-test/payload.bin"
           stat -c 'Test payload bytes: %s' "${RUNNER_TEMP}/private-storage-test/payload.bin"
           sha256sum "${RUNNER_TEMP}/private-storage-test/payload.bin"
 
@@ -47,26 +67,16 @@ jobs:
         run: |
           cat > "${RUNNER_TEMP}/private-storage-smoke.sh" <<'BASH'
           set -euo pipefail
-          APK="$(find "${RUNNER_TEMP}/tesltec-apk" -type f -name '*.apk' -print -quit)"
+          APK="${RUNNER_TEMP}/tesltec-apk/app-debug.apk"
           PAYLOAD="${RUNNER_TEMP}/private-storage-test/payload.bin"
 
-          echo "Downloaded artifact contents:"
-          find "${RUNNER_TEMP}/tesltec-apk" -maxdepth 5 -type f -printf '%p (%s bytes)\n' || true
-          if [ -z "$APK" ] || [ ! -s "$APK" ]; then
-            echo "::error::No non-empty APK was found in the downloaded tesltec-release-apk artifact."
-            exit 1
-          fi
+          test -s "$APK"
           test -s "$PAYLOAD"
-          echo "Using APK: $APK"
-
-          echo "ADB device state:"
+          echo "Using CI-only debug APK: $APK"
           adb devices -l
           adb install "$APK"
           adb shell pm path ai.tesltec.app
-
-          echo "Checking required Toybox utilities:"
-          adb shell run-as ai.tesltec.app toybox wc --help >/dev/null
-          adb shell run-as ai.tesltec.app toybox sha256sum --help >/dev/null
+          adb shell dumpsys package ai.tesltec.app | grep -E 'flags=.*DEBUGGABLE|DEBUGGABLE' || true
 
           adb push "$PAYLOAD" /data/local/tmp/tesltec-private-smoke.bin
           adb shell run-as ai.tesltec.app mkdir -p files/local-models
