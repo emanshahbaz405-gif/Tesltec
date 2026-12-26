@@ -7,7 +7,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -114,10 +113,9 @@ class EvidenceGroundingInstrumentedTest {
     private fun installedQwen(): LocalModelProvider {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val repository = LocalModelRepository(context.filesDir)
-        assumeTrue(
-            "Verified Qwen GGUF is not installed; run on a provisioned physical device.",
-            repository.isModelInstalled()
-        )
+        check(repository.isModelInstalled()) {
+            "CI/device acceptance requires the pinned, SHA-256-verified Qwen model in app-private storage."
+        }
         return LocalModelProvider(repository.modelFile)
     }
 }
