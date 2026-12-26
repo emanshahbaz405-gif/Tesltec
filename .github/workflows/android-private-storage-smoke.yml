@@ -38,9 +38,54 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "${RUNNER_TEMP}/private-storage-test"
-          printf 'Tesltec private storage smoke test v1\n' > "${RUNNER_TEMP}/private-storage-test/payload.bin"
+          printf 'Tesltec private storage smoke test v1\\n' > "${RUNNER_TEMP}/private-storage-test/payload.bin"
           stat -c 'Test payload bytes: %s' "${RUNNER_TEMP}/private-storage-test/payload.bin"
           sha256sum "${RUNNER_TEMP}/private-storage-test/payload.bin"
+
+      - name: Prepare emulator smoke script
+        shell: bash
+        run: |
+          cat > "${RUNNER_TEMP}/private-storage-smoke.sh" <<'BASH'
+          set -euo pipefail
+          APK="$(find "${RUNNER_TEMP}/tesltec-apk" -type f -name '*.apk' -print -quit)"
+          PAYLOAD="${RUNNER_TEMP}/private-storage-test/payload.bin"
+
+          echo "Downloaded artifact contents:"
+          find "${RUNNER_TEMP}/tesltec-apk" -maxdepth 5 -type f -printf '%p (%s bytes)\\n' || true
+          if [ -z "$APK" ] || [ ! -s "$APK" ]; then
+            echo "::error::No non-empty APK was found in the downloaded tesltec-release-apk artifact."
+            exit 1
+          fi
+          test -s "$PAYLOAD"
+          echo "Using APK: $APK"
+
+          echo "ADB device state:"
+          adb devices -l
+          adb install "$APK"
+          adb shell pm path ai.tesltec.app
+
+          echo "Checking required Toybox utilities:"
+          adb shell run-as ai.tesltec.app toybox wc --help >/dev/null
+          adb shell run-as ai.tesltec.app toybox sha256sum --help >/dev/null
+
+          adb push "$PAYLOAD" /data/local/tmp/tesltec-private-smoke.bin
+          adb shell run-as ai.tesltec.app mkdir -p files/local-models
+          adb shell run-as ai.tesltec.app cp /data/local/tmp/tesltec-private-smoke.bin files/local-models/private-storage-smoke.bin
+          adb shell run-as ai.tesltec.app test -s files/local-models/private-storage-smoke.bin
+
+          RUNNER_BYTES="$(stat -c '%s' "$PAYLOAD")"
+          PRIVATE_BYTES="$(adb shell run-as ai.tesltec.app toybox wc -c files/local-models/private-storage-smoke.bin | tr -d '\\r' | awk '{print $1}')"
+          RUNNER_SHA="$(sha256sum "$PAYLOAD" | awk '{print $1}')"
+          PRIVATE_SHA="$(adb shell run-as ai.tesltec.app toybox sha256sum files/local-models/private-storage-smoke.bin | tr -d '\\r' | awk '{print $1}')"
+
+          printf 'Runner bytes=%s\\nApp-private bytes=%s\\n' "$RUNNER_BYTES" "$PRIVATE_BYTES"
+          printf 'Runner SHA-256=%s\\nApp-private SHA-256=%s\\n' "$RUNNER_SHA" "$PRIVATE_SHA"
+          test -n "$PRIVATE_BYTES"
+          test "$PRIVATE_BYTES" -eq "$RUNNER_BYTES"
+          test "$PRIVATE_SHA" = "$RUNNER_SHA"
+
+          echo "PASS: run-as, private directory write/read, byte count and SHA-256 verified."
+          BASH
 
       - name: Enable KVM
         run: |
@@ -60,42 +105,4 @@ jobs:
           disable-linux-hw-accel: false
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
-          script: |
-            set -euo pipefail
-            APK="$(find "${RUNNER_TEMP}/tesltec-apk" -type f -name '*.apk' -print -quit)"
-            PAYLOAD="${RUNNER_TEMP}/private-storage-test/payload.bin"
-            echo "Downloaded artifact contents:"
-            find "${RUNNER_TEMP}/tesltec-apk" -maxdepth 5 -type f -printf '%p (%s bytes)\\n' || true
-            if [ -z "$APK" ] || [ ! -s "$APK" ]; then
-              echo "::error::No non-empty APK was found in the downloaded tesltec-release-apk artifact."
-              exit 1
-            fi
-            test -s "$PAYLOAD"
-            echo "Using APK: $APK"
-
-            echo "ADB device state:"
-            adb devices -l
-            adb install "$APK"
-            adb shell pm path ai.tesltec.app
-
-            echo "Checking required Toybox utilities:"
-            adb shell run-as ai.tesltec.app toybox wc --help >/dev/null
-            adb shell run-as ai.tesltec.app toybox sha256sum --help >/dev/null
-
-            adb push "$PAYLOAD" /data/local/tmp/tesltec-private-smoke.bin
-            adb shell run-as ai.tesltec.app mkdir -p files/local-models
-            adb shell run-as ai.tesltec.app cp /data/local/tmp/tesltec-private-smoke.bin files/local-models/private-storage-smoke.bin
-            adb shell run-as ai.tesltec.app test -s files/local-models/private-storage-smoke.bin
-
-            RUNNER_BYTES="$(stat -c '%s' "$PAYLOAD")"
-            PRIVATE_BYTES="$(adb shell run-as ai.tesltec.app toybox wc -c files/local-models/private-storage-smoke.bin | tr -d '\r' | awk '{print $1}')"
-            RUNNER_SHA="$(sha256sum "$PAYLOAD" | awk '{print $1}')"
-            PRIVATE_SHA="$(adb shell run-as ai.tesltec.app toybox sha256sum files/local-models/private-storage-smoke.bin | tr -d '\r' | awk '{print $1}')"
-
-            printf 'Runner bytes=%s\nApp-private bytes=%s\n' "$RUNNER_BYTES" "$PRIVATE_BYTES"
-            printf 'Runner SHA-256=%s\nApp-private SHA-256=%s\n' "$RUNNER_SHA" "$PRIVATE_SHA"
-            test -n "$PRIVATE_BYTES"
-            test "$PRIVATE_BYTES" -eq "$RUNNER_BYTES"
-            test "$PRIVATE_SHA" = "$RUNNER_SHA"
-
-            echo "PASS: run-as, private directory write/read, byte count and SHA-256 verified."
+          script: bash "${RUNNER_TEMP}/private-storage-smoke.sh"
