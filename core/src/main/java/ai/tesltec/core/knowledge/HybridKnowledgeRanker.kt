@@ -33,6 +33,8 @@ data class KnowledgeRetrievalResult(
  */
 class HybridKnowledgeRanker(
     private val embeddingProvider: TextEmbeddingProvider? = null,
+    private val minimumSemanticCosine: Double = 0.35,
+    private val minimumLexicalOverride: Double = 0.50,
 ) {
     fun rank(
         projectId: String,
@@ -42,6 +44,8 @@ class HybridKnowledgeRanker(
     ): KnowledgeRetrievalResult {
         require(projectId.matches(Regex("[A-Za-z0-9_-]{1,80}")))
         require(limit in 1..50)
+        require(minimumSemanticCosine in -1.0..1.0)
+        require(minimumLexicalOverride in 0.0..1.0)
         val scoped = candidates.filter { it.projectId == projectId && it.text.isNotBlank() }
         if (query.isBlank() || scoped.isEmpty()) {
             return KnowledgeRetrievalResult(RetrievalMode.LEXICAL_FALLBACK, emptyList())
@@ -71,16 +75,20 @@ class HybridKnowledgeRanker(
                 }
         }.getOrNull()
 
-        val semantic = vectors?.let { values ->
+        val semanticCosines = vectors?.let { values ->
             values.drop(1).map { cosine(values.first(), it).coerceIn(-1.0, 1.0) }
-                .map { (it + 1.0) / 2.0 }
         }
         val ranked = scoped.mapIndexed { index, candidate ->
-            val semanticScore = semantic?.get(index)
+            val rawCosine = semanticCosines?.get(index)
+            val semanticScore = rawCosine?.let { (it + 1.0) / 2.0 }
             val combined = if (semanticScore == null) lexical[index]
                 else 0.35 * lexical[index] + 0.65 * semanticScore
-            RankedKnowledge(candidate, lexical[index], semanticScore, combined)
-        }.filter { it.combinedScore > 0.0 }
+            RankedKnowledge(candidate, lexical[index], semanticScore, combined) to rawCosine
+        }.filter { (rankedItem, rawCosine) ->
+            rankedItem.combinedScore > 0.0 &&
+                (rawCosine == null || rawCosine >= minimumSemanticCosine ||
+                    rankedItem.lexicalScore >= minimumLexicalOverride)
+        }.map { it.first }
             .sortedWith(compareByDescending<RankedKnowledge> { it.combinedScore }
                 .thenByDescending { it.candidate.id })
             .take(limit)
