@@ -1,0 +1,120 @@
+name: Multilingual embedding model validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/embedding/**"
+      - ".github/workflows/embedding-model-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tesltec-e5-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  convert-and-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout Tesltec
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install pinned reference-model dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install \
+            torch==2.4.1 \
+            transformers==4.44.2 \
+            sentencepiece==0.2.0 \
+            protobuf==5.28.3 \
+            numpy==1.26.4 \
+            safetensors==0.4.5 \
+            pyyaml==6.0.2 \
+            requests==2.32.3
+
+      - name: Fetch the exact llama.cpp revision used by Tesltec
+        env:
+          LLAMA_CPP_REVISION: 5090ef2882aa8c665218b633b840ef48afd186c0
+        run: |
+          git clone --filter=blob:none https://github.com/ggml-org/llama.cpp.git "$RUNNER_TEMP/llama.cpp"
+          git -C "$RUNNER_TEMP/llama.cpp" checkout "$LLAMA_CPP_REVISION"
+          test "$(git -C "$RUNNER_TEMP/llama.cpp" rev-parse HEAD)" = "$LLAMA_CPP_REVISION"
+
+      - name: Build host embedding and quantization tools
+        run: |
+          cmake -S "$RUNNER_TEMP/llama.cpp" -B "$RUNNER_TEMP/llama-build" \
+            -DGGML_NATIVE=ON \
+            -DLLAMA_BUILD_EXAMPLES=ON \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_SERVER=OFF
+          cmake --build "$RUNNER_TEMP/llama-build" --parallel 2 --target llama-embedding llama-quantize
+          test -x "$RUNNER_TEMP/llama-build/bin/llama-embedding"
+          test -x "$RUNNER_TEMP/llama-build/bin/llama-quantize"
+
+      - name: Download pinned multilingual E5 source weights and tokenizer
+        env:
+          E5_REVISION: 614241f622f53c4eeff9890bdc4f31cfecc418b3
+        shell: bash
+        run: |
+          set -euo pipefail
+          MODEL_DIR="$RUNNER_TEMP/multilingual-e5-small"
+          mkdir -p "$MODEL_DIR/1_Pooling"
+          download() {
+            local file="$1"
+            curl --fail --location --silent --show-error --retry 5 --retry-all-errors \
+              "https://huggingface.co/intfloat/multilingual-e5-small/resolve/$E5_REVISION/$file" \
+              --output "$MODEL_DIR/$file"
+            test -s "$MODEL_DIR/$file"
+          }
+          download config.json
+          download model.safetensors
+          download sentencepiece.bpe.model
+          download special_tokens_map.json
+          download tokenizer.json
+          download tokenizer_config.json
+          download modules.json
+          download sentence_bert_config.json
+          download 1_Pooling/config.json
+          echo "MODEL_DIR=$MODEL_DIR" >> "$GITHUB_ENV"
+
+      - name: Convert the original model to F16 GGUF with the SentencePiece vocabulary preserved
+        run: |
+          python scripts/embedding/convert_multilingual_e5.py \
+            --llama-src "$RUNNER_TEMP/llama.cpp" \
+            "$MODEL_DIR" \
+            "$RUNNER_TEMP/multilingual-e5-small-f16.gguf" \
+            --outtype f16
+          test -s "$RUNNER_TEMP/multilingual-e5-small-f16.gguf"
+
+      - name: Quantize to Q8_0 for on-device use
+        run: |
+          "$RUNNER_TEMP/llama-build/bin/llama-quantize" \
+            "$RUNNER_TEMP/multilingual-e5-small-f16.gguf" \
+            "$RUNNER_TEMP/multilingual-e5-small-q8_0.gguf" Q8_0
+          test -s "$RUNNER_TEMP/multilingual-e5-small-q8_0.gguf"
+          sha256sum "$RUNNER_TEMP/multilingual-e5-small-q8_0.gguf"
+
+      - name: Compare GGUF embeddings and retrieval ranking with the original Hugging Face model
+        run: |
+          python scripts/embedding/validate_multilingual_e5.py \
+            --model-dir "$MODEL_DIR" \
+            --gguf "$RUNNER_TEMP/multilingual-e5-small-q8_0.gguf" \
+            --llama-embedding "$RUNNER_TEMP/llama-build/bin/llama-embedding"
+
+      - name: Publish validated model as a CI artifact (not an APK)
+        uses: actions/upload-artifact@v4
+        with:
+          name: tesltec-multilingual-e5-small-q8_0
+          path: ${{ runner.temp }}/multilingual-e5-small-q8_0.gguf
+          if-no-files-found: error
+          retention-days: 14
