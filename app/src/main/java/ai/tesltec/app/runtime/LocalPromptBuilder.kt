@@ -17,9 +17,16 @@ internal class LocalPromptBuilder(
         }.toMutableList()
 
         fun render(): String = buildString {
-            retained.forEach { message ->
+            val latestUser = retained.indexOfLast { it.role == "user" }
+            retained.forEachIndexed { index, message ->
                 append("<|im_start|>").append(message.role).append('\n')
-                    .append(message.content).append("<|im_end|>\n")
+                    .append(message.content)
+                // Qwen3 otherwise spends a short-answer token budget on hidden reasoning.
+                // Keep the directive on the latest user turn only; don't rewrite history.
+                if (index == latestUser && !message.content.trimEnd().endsWith("/no_think")) {
+                    append(" /no_think")
+                }
+                append("<|im_end|>\n")
             }
             append("<|im_start|>assistant\n")
         }
