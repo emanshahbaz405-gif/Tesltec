@@ -81,6 +81,8 @@ import ai.tesltec.app.tools.ProjectMemorySaveTool
 import ai.tesltec.core.model.HttpModelProvider
 import ai.tesltec.core.model.ModelMessage
 import ai.tesltec.core.model.ModelProvider
+import ai.tesltec.core.model.ModelCatalogDiscovery
+import ai.tesltec.core.model.ModelCatalogItem
 import ai.tesltec.app.runtime.LocalModelProvider
 import ai.tesltec.app.runtime.LocalModelRepository
 import ai.tesltec.app.runtime.LocalModelSettingsPanel
@@ -257,7 +259,11 @@ private fun TesltecApp(activity: ComponentActivity) {
     val assistantProfiles = remember { mutableStateListOf<AssistantProfileRecord>().apply { addAll(assistantStore.list()) } }
     val scope = rememberCoroutineScope()
     val provider = remember { mutableStateOf(runCatching { ProviderKind.valueOf(preferences.getString("provider", "OPENAI")!!) }.getOrDefault(ProviderKind.OPENAI)) }
-    val model = remember { mutableStateOf(preferences.getString("model", "gpt-4.1-mini") ?: "gpt-4.1-mini") }
+    val model = remember { mutableStateOf(preferences.getString("model", "") ?: "") }
+    val modelCatalogDiscovery = remember { ModelCatalogDiscovery(vault) }
+    val modelCatalog = remember { mutableStateListOf<ModelCatalogItem>() }
+    val modelCatalogLoading = remember { mutableStateOf(false) }
+    val modelCatalogMessage = remember { mutableStateOf("") }
     val customModelId = remember { mutableStateOf(model.value) }
     val showModelPicker = remember { mutableStateOf(false) }
     val endpoint = remember { mutableStateOf(preferences.getString("endpoint_${provider.value.name}", if (provider.value == ProviderKind.OPENAI_COMPATIBLE) preferences.getString("endpoint", "") else "") ?: "") }
@@ -324,6 +330,46 @@ private fun TesltecApp(activity: ComponentActivity) {
                 withContext(Dispatchers.Main.immediate) {
                     if (pendingToolApproval.value?.decision === deferred) pendingToolApproval.value = null
                 }
+            }
+        }
+    }
+
+    fun refreshModelCatalog() {
+        if (modelCatalogLoading.value) return
+        modelCatalog.clear()
+        modelCatalogMessage.value = ""
+        modelCatalogLoading.value = true
+        scope.launch {
+            try {
+                if (localModelEnabled.value) {
+                    val installed = withContext(Dispatchers.IO) { localModelRepository.isModelInstalled() }
+                    if (installed) {
+                        modelCatalog.add(ModelCatalogItem(
+                            LocalModelRepository.MODEL_FILE.removeSuffix(".gguf"),
+                            "مدل محلی تأییدشده"
+                        ))
+                        modelCatalogMessage.value = "فقط مدل محلی دارای SHA-256 معتبر نمایش داده می‌شود."
+                    } else {
+                        modelCatalogMessage.value = "مدل محلی نصب یا معتبر نیست؛ ابتدا آن را دریافت و اعتبارسنجی کن."
+                    }
+                } else {
+                    val keyId = provider.value.name.lowercase()
+                    val discovered = modelCatalogDiscovery.discover(
+                        kind = provider.value,
+                        providerId = keyId,
+                        endpoint = endpoint.value.trim().takeIf { it.isNotBlank() }
+                    )
+                    modelCatalog.addAll(discovered)
+                    modelCatalogMessage.value = if (discovered.isEmpty()) {
+                        "ارائه‌دهنده فهرست مدلی برنگرداند."
+                    } else {
+                        "${discovered.size} مدل از حساب متصل‌شده دریافت شد."
+                    }
+                }
+            } catch (failure: Exception) {
+                modelCatalogMessage.value = failure.message ?: "دریافت فهرست مدل‌ها ناموفق بود."
+            } finally {
+                modelCatalogLoading.value = false
             }
         }
     }
@@ -684,13 +730,9 @@ private fun TesltecApp(activity: ComponentActivity) {
                                             confirmDeleteProviderKey.value = false
                                             status.value = "ارائه‌دهندهٔ ابری انتخاب شد؛ برای پاسخ‌گویی با آن باید کلید API ثبت شود."
                                             providerStatusManager.select(kind)
-                                            model.value = when (kind) {
-                                                ProviderKind.OPENAI -> "gpt-4.1-mini"
-                                                ProviderKind.ANTHROPIC -> "claude-3-5-haiku-latest"
-                                                ProviderKind.GEMINI -> "gemini-2.5-flash"
-                                                ProviderKind.OPENAI_COMPATIBLE -> "model-id"
-                                                else -> model.value
-                                            }
+                                            model.value = preferences.getString("model_${kind.name}", "") ?: ""
+                                            modelCatalog.clear()
+                                            modelCatalogMessage.value = ""
                                             endpoint.value = preferences.getString("endpoint_${kind.name}", if (kind == ProviderKind.OPENAI_COMPATIBLE) preferences.getString("endpoint", "") else "") ?: ""
                                             model.value = preferences.getString("model_${kind.name}", model.value) ?: model.value
                                             preferences.edit().putString("provider", kind.name).putString("model", model.value).apply()
@@ -752,6 +794,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                 modifier = Modifier.fillMaxWidth().clickable {
                                     customModelId.value = model.value
                                     showModelPicker.value = true
+                                    refreshModelCatalog()
                                 },
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF17364A)),
                                 shape = RoundedCornerShape(16.dp)
@@ -796,7 +839,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     onClick = {
                                         runCatching {
                                             val selectedModel = model.value.trim()
-                                            require(selectedModel.matches(Regex("[A-Za-z0-9._:/-]{1,160}"))) { "شناسه مدل معتبر نیست." }
+                                            if (selectedModel.isNotEmpty()) require(selectedModel.matches(Regex("[A-Za-z0-9._:/-]{1,160}"))) { "شناسه مدل معتبر نیست." }
                                             val selectedEndpoint = endpoint.value.trim()
                                             if (selectedEndpoint.isNotEmpty()) {
                                                 require(selectedEndpoint.length <= 2048 && selectedEndpoint.none(Char::isWhitespace)) { "نشانی سرویس معتبر نیست." }
@@ -862,14 +905,6 @@ private fun TesltecApp(activity: ComponentActivity) {
                 }
 
                 if (showModelPicker.value) {
-                    val suggestions = when {
-                        localModelEnabled.value -> if (localModelRepository.isModelInstalled())
-                            listOf(LocalModelRepository.MODEL_FILE.removeSuffix(".gguf")) else emptyList()
-                        provider.value == ProviderKind.OPENAI -> listOf("gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini")
-                        provider.value == ProviderKind.ANTHROPIC -> listOf("claude-3-5-haiku-latest", "claude-3-7-sonnet-latest")
-                        provider.value == ProviderKind.GEMINI -> listOf("gemini-2.5-flash", "gemini-2.5-pro")
-                        else -> listOf(model.value).filter { it.isNotBlank() }
-                    }
                     AlertDialog(
                         onDismissRequest = { showModelPicker.value = false },
                         title = { Text("انتخاب مدل") },
@@ -879,27 +914,49 @@ private fun TesltecApp(activity: ComponentActivity) {
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    if (localModelEnabled.value) "مدل‌های نصب‌شده روی دستگاه"
-                                    else "پیشنهادهای این ارائه‌دهنده؛ دسترسی نهایی به حساب سرویس بستگی دارد.",
+                                    if (localModelEnabled.value) "مدل محلی تأییدشده روی دستگاه"
+                                    else "فهرست زندهٔ مدل‌هایی که کلید API فعلی به آن‌ها دسترسی دارد.",
                                     color = Color(0xFF9FB3C2), fontSize = 11.sp
                                 )
-                                if (suggestions.isEmpty()) {
-                                    Text("مدل محلی نصب‌شده‌ای پیدا نشد. ابتدا مدل را از بخش موتور محلی دریافت کن.", color = Color(0xFFFFC18A))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        if (modelCatalogLoading.value) "در حال دریافت فهرست…" else modelCatalogMessage.value,
+                                        color = if (modelCatalogMessage.value.contains("ناموفق") || modelCatalogMessage.value.contains("نیست") || modelCatalogMessage.value.contains("ابتدا"))
+                                            Color(0xFFFFC18A) else Color(0xFF9FB3C2),
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(onClick = { refreshModelCatalog() }, enabled = !modelCatalogLoading.value) {
+                                        Text(if (modelCatalogLoading.value) "…" else "بروزرسانی")
+                                    }
                                 }
-                                suggestions.forEach { suggestion ->
+                                if (modelCatalogLoading.value) {
+                                    CircularProgressIndicator(color = Cyan, modifier = Modifier.height(22.dp))
+                                }
+                                modelCatalog.forEach { item ->
                                     TextButton(
                                         onClick = {
-                                            model.value = suggestion
-                                            customModelId.value = suggestion
-                                            preferences.edit().putString("model", suggestion)
-                                                .putString("model_${provider.value.name}", suggestion).apply()
+                                            model.value = item.id
+                                            customModelId.value = item.id
+                                            preferences.edit().putString("model", item.id)
+                                                .putString("model_${provider.value.name}", item.id).apply()
                                             showModelPicker.value = false
-                                            setProviderStatus("مدل انتخاب شد؛ درخواست بعدی با همین انتخاب اجرا می‌شود.")
+                                            setProviderStatus("مدل از فهرست واقعی ارائه‌دهنده انتخاب شد.")
                                         },
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text(suggestion, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
+                                        Column(Modifier.fillMaxWidth()) {
+                                            Text(item.displayName, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
+                                            if (item.displayName != item.id) Text(item.id, color = Color(0xFF9FB3C2), fontSize = 10.sp)
+                                        }
                                     }
+                                }
+                                if (modelCatalog.isEmpty() && !modelCatalogLoading.value && modelCatalogMessage.value.isBlank()) {
+                                    Text("برای مشاهدهٔ مدل‌ها، دریافت فهرست را تازه‌سازی کن.", color = Color(0xFF9FB3C2), fontSize = 11.sp)
                                 }
                                 if (!localModelEnabled.value) {
                                     OutlinedTextField(
