@@ -85,6 +85,8 @@ import ai.tesltec.core.model.ModelCatalogDiscovery
 import ai.tesltec.core.model.ModelCatalogItem
 import ai.tesltec.app.runtime.LocalModelProvider
 import ai.tesltec.app.runtime.LocalModelRepository
+import ai.tesltec.app.runtime.E5ModelRepository
+import ai.tesltec.app.runtime.E5TextEmbeddingProvider
 import ai.tesltec.app.runtime.LocalModelSettingsPanel
 import ai.tesltec.core.model.ProviderConfig
 import ai.tesltec.core.model.ProviderKind
@@ -236,7 +238,14 @@ private fun TesltecApp(activity: ComponentActivity) {
     val conversations = remember { ConversationStore(context) }
     val projectMemory = remember { EncryptedProjectMemoryStore(context) }
     val projectDocuments = remember { ProjectDocumentStore(context) }
-    val knowledgeContext = remember { ProjectKnowledgeContextBuilder(projectMemory, projectDocuments) }
+    val e5ModelRepository = remember { E5ModelRepository(context.filesDir) }
+    val e5EmbeddingProvider = remember { E5TextEmbeddingProvider(e5ModelRepository) }
+    val knowledgeContext = remember {
+        ProjectKnowledgeContextBuilder(projectMemory, projectDocuments, e5EmbeddingProvider)
+    }
+    androidx.compose.runtime.DisposableEffect(e5EmbeddingProvider) {
+        onDispose { e5EmbeddingProvider.close() }
+    }
     val assistantStore = remember { AssistantProfileStore(context) }
     val assistantRunStore = remember { AssistantRunStore(context) }
     val assistantCoordinator = remember { AssistantCoordinator() }
@@ -1321,9 +1330,11 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     val selectedProfile = assistantProfiles.firstOrNull { it.id == assistantId.value }
                                         ?: assistantProfiles.first { it.id == "general" }
                                     val prior = conversations.getMessages(activeConversationId)
-                                    val memoryContext = knowledgeContext.build(
-                                        activeProjectId.value, selectedProfile.id, text, memoryEnabled.value
-                                    )
+                                    val memoryContext = withContext(Dispatchers.IO) {
+                                        knowledgeContext.build(
+                                            activeProjectId.value, selectedProfile.id, text, memoryEnabled.value
+                                        )
+                                    }
                                     val modelClient: ModelProvider = if (localModelEnabled.value) {
                                         localModelProvider.value ?: LocalModelProvider(localModelRepository.modelFile)
                                             .also { localModelProvider.value = it }
