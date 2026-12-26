@@ -63,7 +63,7 @@ class HybridKnowledgeRanker(
 
         val vectors = runCatching {
             val provider = embeddingProvider ?: return@runCatching null
-            provider.embed(listOf(query) + scoped.map { it.title + "\n" + it.text })
+            provider.embed(listOf("query: $query") + scoped.map { "passage: " + it.title + "\n" + it.text })
                 .takeIf { vectors ->
                     vectors.size == scoped.size + 1 && vectors.isNotEmpty() &&
                         vectors.all { vector -> vector.isNotEmpty() && vector.all { value -> value.isFinite() } } &&
