@@ -34,6 +34,19 @@ class LocalPromptBuilderTest {
         assertTrue(prompt.contains("<|im_start|>assistant"))
     }
 
+    @Test fun disablesQwenThinkingOnLatestUserTurnOnly() {
+        val prompt = LocalPromptBuilder(tokenizer, 200).build(
+            listOf(
+                ModelMessage("user", "older request"),
+                ModelMessage("assistant", "older answer"),
+                ModelMessage("user", "فقط عدد ۴")
+            )
+        )
+        assertTrue(prompt.contains("older request<|im_end|>"))
+        assertTrue(prompt.contains("فقط عدد ۴ /no_think<|im_end|>"))
+        assertTrue(prompt.contains("<|im_start|>assistant\n"))
+    }
+
     @Test fun rejectsWhenSystemInstructionsAloneCannotFit() {
         var rejected = false
         try {
