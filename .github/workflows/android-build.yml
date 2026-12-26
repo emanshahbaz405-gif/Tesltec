@@ -111,12 +111,10 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
           script: |
-            set -euo pipefail
-            MODEL_FILE="$(find "${{ runner.temp }}/e5-model" -type f -name '*.gguf' -print -quit)"
-            test -n "$MODEL_FILE"
-            echo "4b6d9c87ad05f4a73763f5c18bab74ea2e51573737675ccb58e607f55281de3d  $MODEL_FILE" | sha256sum -c -
+            test -s "${{ runner.temp }}/e5-model/multilingual-e5-small-q8_0.gguf"
+            echo "4b6d9c87ad05f4a73763f5c18bab74ea2e51573737675ccb58e607f55281de3d  ${{ runner.temp }}/e5-model/multilingual-e5-small-q8_0.gguf" | sha256sum -c -
             ./gradlew --no-daemon :app:installDebug
-            adb push "$MODEL_FILE" /data/local/tmp/tesltec-e5.gguf
+            adb push "${{ runner.temp }}/e5-model/multilingual-e5-small-q8_0.gguf" /data/local/tmp/tesltec-e5.gguf
             adb shell run-as ai.tesltec.app sh -c 'mkdir -p files/embedding-models && cp /data/local/tmp/tesltec-e5.gguf files/embedding-models/multilingual-e5-small-q8_0.gguf'
             ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest,ai.tesltec.app.memory.EncryptedProjectMemoryStoreInstrumentedTest,ai.tesltec.app.documents.ProjectDocumentStoreInstrumentedTest,ai.tesltec.app.documents.PdfDocumentImporterInstrumentedTest,ai.tesltec.app.documents.DocxDocumentImporterInstrumentedTest,ai.tesltec.app.documents.XlsxDocumentImporterInstrumentedTest,ai.tesltec.app.runtime.LocalModelInferenceInstrumentedTest,ai.tesltec.app.runtime.E5EmbeddingInstrumentedTest,ai.tesltec.app.runtime.EvidenceGroundingInstrumentedTest
 
