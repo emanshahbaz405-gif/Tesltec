@@ -1,0 +1,83 @@
+name: Qwen private-storage diagnostic
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen-private-storage-diagnostic.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: qwen-private-storage-diagnostic
+  cancel-in-progress: false
+
+jobs:
+  verify-private-model-file:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Download previously built Tesltec APK (no application build)
+        uses: actions/download-artifact@v4
+        with:
+          name: tesltec-release-apk
+          run-id: 51922582015
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/tesltec-apk
+
+      - name: Download and verify pinned Qwen model
+        env:
+          QWEN_URL: https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_0.gguf
+          QWEN_SHA256: da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/qwen-model"
+          curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 \
+            "${QWEN_URL}" -o "${RUNNER_TEMP}/qwen-model/Qwen3-0.6B-Q4_0.gguf"
+          echo "${QWEN_SHA256}  ${RUNNER_TEMP}/qwen-model/Qwen3-0.6B-Q4_0.gguf" | sha256sum --check -
+          stat -c 'Runner model bytes: %s' "${RUNNER_TEMP}/qwen-model/Qwen3-0.6B-Q4_0.gguf"
+
+      - name: Install existing APK and test only private-file provisioning
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-linux-hw-accel: false
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
+          script: |
+            set -euo pipefail
+            APK="${RUNNER_TEMP}/tesltec-apk/app-release.apk"
+            test -s "$APK"
+            adb install "$APK"
+            adb shell pm path ai.tesltec.app
+
+            adb push "${RUNNER_TEMP}/qwen-model/Qwen3-0.6B-Q4_0.gguf" /data/local/tmp/tesltec-qwen.gguf
+            adb shell run-as ai.tesltec.app mkdir -p files/local-models
+            adb shell run-as ai.tesltec.app cp /data/local/tmp/tesltec-qwen.gguf files/local-models/Qwen3-0.6B-Q4_0.gguf
+            adb shell run-as ai.tesltec.app test -s files/local-models/Qwen3-0.6B-Q4_0.gguf
+
+            echo "Checking private file size using Android Toybox:"
+            PRIVATE_BYTES="$(adb shell run-as ai.tesltec.app toybox wc -c files/local-models/Qwen3-0.6B-Q4_0.gguf | tr -d '\r' | awk '{print $1}')"
+            RUNNER_BYTES="$(stat -c '%s' "${RUNNER_TEMP}/qwen-model/Qwen3-0.6B-Q4_0.gguf")"
+            printf 'Runner bytes=%s\nApp-private bytes=%s\n' "$RUNNER_BYTES" "$PRIVATE_BYTES"
+            test -n "$PRIVATE_BYTES"
+            test "$PRIVATE_BYTES" -eq "$RUNNER_BYTES"
+
+            echo "Checking SHA-256 inside app-private storage (no 429 MB readback):"
+            PRIVATE_SHA="$(adb shell run-as ai.tesltec.app toybox sha256sum files/local-models/Qwen3-0.6B-Q4_0.gguf | tr -d '\r' | awk '{print $1}')"
+            printf 'Expected SHA-256=%s\nApp-private SHA-256=%s\n' \
+              "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4" "$PRIVATE_SHA"
+            test "$PRIVATE_SHA" = "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
+
+            echo "PASS: the pinned Qwen file is present, complete, and hash-valid in app-private storage."
