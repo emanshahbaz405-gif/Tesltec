@@ -30,7 +30,7 @@ class ModelCatalogDiscoveryTest {
 
     @Test fun openAiCatalogUsesBearerAndReturnsOnlyServerModels() = runBlockingTest {
         server.enqueue(json("""{"data":[{"id":"gpt-z"},{"id":"gpt-a"}]}"""))
-        val result = discovery().discover(ProviderKind.OPENAI, "openai")
+        val result = discovery().discover(ProviderKind.OPENAI, "openai", "https://localhost:${server.port}/v1/chat/completions")
         assertEquals(listOf("gpt-a", "gpt-z"), result.map { it.id })
         val request = server.takeRequest()
         assertEquals("/v1/models", request.path)
@@ -87,7 +87,9 @@ class ModelCatalogDiscoveryTest {
 
     @Test fun unauthorizedResponseIsReportedWithoutReadingServerBody() = runBlockingTest {
         server.enqueue(MockResponse().setResponseCode(401).setBody("sensitive provider response"))
-        val failure = runCatching { discovery().discover(ProviderKind.OPENAI, "openai") }.exceptionOrNull()
+        val failure = runCatching {
+            discovery().discover(ProviderKind.OPENAI, "openai", "https://localhost:${server.port}/v1/chat/completions")
+        }.exceptionOrNull()
         assertTrue(failure?.message.orEmpty().contains("401"))
         assertEquals(1, server.requestCount)
     }
