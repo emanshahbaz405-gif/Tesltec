@@ -69,7 +69,7 @@ class ProjectKnowledgeContextBuilder(
     }
 
     private fun snippet(text: String, query: String): String {
-        val terms = Regex("[\\\\p{L}\\\\p{N}]{2,}").findAll(query.lowercase())
+        val terms = Regex("[\\p{L}\\p{N}]{2,}").findAll(query.lowercase())
             .map { it.value }.distinct().take(12).toList()
         val lower = text.lowercase()
         val startAt = terms.map { lower.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: 0
