@@ -38,7 +38,7 @@ Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeLoad(JNIEnv *env,jobject,jst
   h->model=llama_model_load_from_file(file.c_str(),mp);
   if(!h->model) { LOGE("model load failed"); return 0; }
   auto cp=llama_context_default_params();
-  cp.n_ctx=static_cast<uint32_t>(nctx); cp.n_batch=128; cp.n_ubatch=128;
+  cp.n_ctx=static_cast<uint32_t>(nctx); cp.n_batch=static_cast<uint32_t>(nctx); cp.n_ubatch=static_cast<uint32_t>(nctx < 512 ? nctx : 512);
   cp.n_threads=threads; cp.n_threads_batch=threads; cp.offload_kqv=false;
   h->context=llama_init_from_model(h->model,cp);
   if(!h->context) { llama_model_free(h->model); return 0; }
@@ -77,7 +77,7 @@ Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeGenerate(JNIEnv *env,jobject
   llama_memory_clear(llama_get_memory(h->context),true); llama_sampler_reset(h->sampler);
   auto batch=llama_batch_get_one(tokens.data(),static_cast<int32_t>(tokens.size()));
   const int32_t promptDecode=llama_decode(h->context,batch);
-  if(promptDecode!=0) { LOGE("prompt decode failed: code=%d",promptDecode); throwState(env,"موتور محلی نتوانست متن ورودی را پردازش کند."); return nullptr; }
+  if(promptDecode!=0) { LOGE("prompt decode failed: code=%d tokens=%zu n_ctx=%u n_batch=%u",promptDecode,tokens.size(),llama_n_ctx(h->context),llama_n_batch(h->context)); throwState(env,"پردازش ورودی Qwen ناموفق شد؛ کد خطا: "+std::to_string(promptDecode)); return nullptr; }
   std::string output; std::vector<char> piece(16384);
   for(int i=0;i<maxTokens&&!h->cancelled.load();++i) {
     const auto token=llama_sampler_sample(h->sampler,h->context,-1);
