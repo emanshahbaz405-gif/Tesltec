@@ -62,10 +62,16 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
           script: |
             set -euo pipefail
-            APK="${RUNNER_TEMP}/tesltec-apk/app-release.apk"
+            APK="$(find "${RUNNER_TEMP}/tesltec-apk" -type f -name '*.apk' -print -quit)"
             PAYLOAD="${RUNNER_TEMP}/private-storage-test/payload.bin"
-            test -s "$APK"
+            echo "Downloaded artifact contents:"
+            find "${RUNNER_TEMP}/tesltec-apk" -maxdepth 5 -type f -printf '%p (%s bytes)\\n' || true
+            if [ -z "$APK" ] || [ ! -s "$APK" ]; then
+              echo "::error::No non-empty APK was found in the downloaded tesltec-release-apk artifact."
+              exit 1
+            fi
             test -s "$PAYLOAD"
+            echo "Using APK: $APK"
 
             echo "ADB device state:"
             adb devices -l
