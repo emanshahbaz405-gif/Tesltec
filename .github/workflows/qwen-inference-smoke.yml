@@ -123,31 +123,3 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
           script: bash "${RUNNER_TEMP}/run-qwen-inference.sh"
-            APK="app/build/outputs/apk/debug/app-debug.apk"
-            MODEL="${RUNNER_TEMP}/qwen-model/Qwen3-0.6B-Q4_0.gguf"
-            adb install "$APK"
-            adb shell pm path ai.tesltec.app
-            adb push "$MODEL" /data/local/tmp/tesltec-qwen.gguf
-            adb shell run-as ai.tesltec.app mkdir -p files/local-models
-            adb shell run-as ai.tesltec.app cp /data/local/tmp/tesltec-qwen.gguf files/local-models/Qwen3-0.6B-Q4_0.gguf
-            adb shell run-as ai.tesltec.app toybox sha256sum files/local-models/Qwen3-0.6B-Q4_0.gguf
-            adb logcat -c
-            set +e
-            timeout --signal=INT --kill-after=20s 10m ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.runtime.LocalModelInferenceInstrumentedTest#installedModelGeneratesEnglishAndPersianAnswers"
-            TEST_EXIT=$?
-            set -e
-            adb logcat -d -v threadtime > "${RUNNER_TEMP}/qwen-inference-logcat.txt" || true
-            if [ "$TEST_EXIT" -ne 0 ]; then
-              echo "::error::The targeted Qwen English/Persian inference test failed or exceeded its 10-minute limit."
-              tail -n 250 "${RUNNER_TEMP}/qwen-inference-logcat.txt" || true
-              exit "$TEST_EXIT"
-            fi
-            RESULT_XML="$(find app/build/outputs/androidTest-results -name '*.xml' -type f | head -n 1)"
-            test -n "$RESULT_XML"
-            grep -q 'installedModelGeneratesEnglishAndPersianAnswers' "$RESULT_XML"
-            if grep -Eq '<(failure|error|skipped)([ >])' "$RESULT_XML"; then
-              cat "$RESULT_XML"
-              echo "::error::Targeted Qwen test did not pass cleanly."
-              exit 1
-            fi
-            echo "PASS: real local Qwen inference generated the asserted English and Persian answers."
