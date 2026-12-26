@@ -91,6 +91,14 @@ jobs:
           test -r /dev/kvm && test -w /dev/kvm
           ls -l /dev/kvm
 
+      - name: Download the pinned, reference-validated E5 GGUF
+        uses: actions/download-artifact@v4
+        with:
+          name: tesltec-multilingual-e5-small-q8_0
+          run-id: 51915056471
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/e5-model
+
       - name: Run Android history, encryption and audit instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -101,7 +109,15 @@ jobs:
           disable-linux-hw-accel: false
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest,ai.tesltec.app.memory.EncryptedProjectMemoryStoreInstrumentedTest,ai.tesltec.app.documents.ProjectDocumentStoreInstrumentedTest,ai.tesltec.app.documents.PdfDocumentImporterInstrumentedTest,ai.tesltec.app.documents.DocxDocumentImporterInstrumentedTest,ai.tesltec.app.documents.XlsxDocumentImporterInstrumentedTest,ai.tesltec.app.runtime.LocalModelInferenceInstrumentedTest,ai.tesltec.app.runtime.E5EmbeddingInstrumentedTest,ai.tesltec.app.runtime.EvidenceGroundingInstrumentedTest
+          script: |
+            set -euo pipefail
+            MODEL_FILE="$(find "${{ runner.temp }}/e5-model" -type f -name '*.gguf' -print -quit)"
+            test -n "$MODEL_FILE"
+            echo "4b6d9c87ad05f4a73763f5c18bab74ea2e51573737675ccb58e607f55281de3d  $MODEL_FILE" | sha256sum -c -
+            ./gradlew --no-daemon :app:installDebug
+            adb push "$MODEL_FILE" /data/local/tmp/tesltec-e5.gguf
+            adb shell run-as ai.tesltec.app sh -c 'mkdir -p files/embedding-models && cp /data/local/tmp/tesltec-e5.gguf files/embedding-models/multilingual-e5-small-q8_0.gguf'
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest,ai.tesltec.app.memory.EncryptedProjectMemoryStoreInstrumentedTest,ai.tesltec.app.documents.ProjectDocumentStoreInstrumentedTest,ai.tesltec.app.documents.PdfDocumentImporterInstrumentedTest,ai.tesltec.app.documents.DocxDocumentImporterInstrumentedTest,ai.tesltec.app.documents.XlsxDocumentImporterInstrumentedTest,ai.tesltec.app.runtime.LocalModelInferenceInstrumentedTest,ai.tesltec.app.runtime.E5EmbeddingInstrumentedTest,ai.tesltec.app.runtime.EvidenceGroundingInstrumentedTest
 
       - name: Prepare protected release signing key
         if: github.event_name == 'workflow_dispatch' && inputs.package_release_apk == true
