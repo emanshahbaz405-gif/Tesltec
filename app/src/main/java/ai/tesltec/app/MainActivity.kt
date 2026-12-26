@@ -90,6 +90,7 @@ import ai.tesltec.core.model.ProviderConfig
 import ai.tesltec.core.model.ProviderKind
 import ai.tesltec.core.memory.MemoryRecord
 import ai.tesltec.core.agents.AssistantCoordinator
+import ai.tesltec.core.agents.StructuredPlanParser
 import ai.tesltec.core.agents.AssistantDescriptor
 import ai.tesltec.core.agents.AssistantDomain
 import ai.tesltec.core.agents.AgentOutput
@@ -1346,7 +1347,33 @@ private fun TesltecApp(activity: ComponentActivity) {
                                                 else -> AssistantDomain.GENERAL
                                             })
                                         }.sortedBy { if (it.id == selectedProfile.id) 0 else 1 }
-                                        val plan = assistantCoordinator.plan(activeProjectId.value, text, descriptors)
+                                        val plan = runCatching {
+                                            val planningPrompt = listOf(
+                                                ModelMessage(
+                                                    "system",
+                                                    """برای درخواست کاربر یک برنامهٔ اجرایی JSON بساز. فقط JSON مطابق قرارداد زیر خروجی بده؛ هیچ ابزار یا تغییری را اجرا نکن.
+schemaVersion=1، projectId دقیقاً \"${activeProjectId.value}\"، intent رشته، steps آرایه ۱ تا ۸ مرحله.
+هر مرحله: id یکتا، assistantId فقط از این شناسه‌ها: ${descriptors.joinToString { it.id }}؛ domain یکی از GENERAL, SOFTWARE, ELEVATOR, BUSINESS, RESEARCH؛ objective؛ dependsOn فقط شناسه مراحل قبلی؛ toolIds آرایه شناسه ابزارهای صرفاً پیشنهادی؛ risk یکی از READ_ONLY, REVERSIBLE_WRITE, IRREVERSIBLE_WRITE؛ requiresApproval بولی.
+ترتیب مراحل را رعایت کن. برای کارهای مبهم یا صرفاً پاسخ‌گویی یک مرحله عمومی کافی است. عملیات نوشتنی را فقط پیشنهاد بده و اجرا نکن.
+قالب: {\"schemaVersion\":1,\"projectId\":\"${activeProjectId.value}\",\"intent\":\"...\",\"steps\":[{\"id\":\"step1\",\"assistantId\":\"general\",\"domain\":\"GENERAL\",\"objective\":\"...\",\"dependsOn\":[],\"toolIds\":[],\"risk\":\"READ_ONLY\",\"requiresApproval\":false}]}"""
+                                                ),
+                                                ModelMessage("user", text)
+                                            )
+                                            val proposed = modelClient.complete(planningPrompt).content
+                                                .removePrefix("\uFEFF").trim()
+                                                .removePrefix("\u0060\u0060\u0060json").removePrefix("\u0060\u0060\u0060").removeSuffix("\u0060\u0060\u0060").trim()
+                                            val structured = StructuredPlanParser.parse(proposed, activeProjectId.value, descriptors)
+                                            ai.tesltec.core.agents.CoordinatorPlan(
+                                                projectId = structured.projectId,
+                                                request = text,
+                                                workItems = structured.steps.map { step ->
+                                                    AgentWorkItem(step.id, step.assistantId, step.domain, step.objective, step.dependsOn)
+                                                }
+                                            )
+                                        }.getOrElse { planningFailure ->
+                                            setProviderStatus("برنامه‌ریز ساخت‌یافته پاسخ معتبر نداد؛ مسیر امن برنامه‌ریز داخلی استفاده شد. ${planningFailure.message.orEmpty().take(180)}")
+                                            assistantCoordinator.plan(activeProjectId.value, text, descriptors)
+                                        }
                                         executionRunId = UUID.randomUUID().toString().replace("-", "")
                                         val totalCoordinatorSteps = plan.workItems.size + 1
                                         coordinatorProgress.value = 0f
