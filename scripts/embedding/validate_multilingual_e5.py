@@ -67,7 +67,6 @@ def gguf_embeddings(binary: Path, model: Path, texts: list[str]) -> np.ndarray:
         "--embd-normalize", "2",
         "--embd-output-format", "array",
         "--embd-separator", separator,
-        "--log-disable",
         "-c", "512",
         "-p", prompt,
     ]
