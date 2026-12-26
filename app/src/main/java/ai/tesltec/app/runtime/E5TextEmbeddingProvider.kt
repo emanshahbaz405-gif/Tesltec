@@ -7,7 +7,7 @@ import java.io.Closeable
  * Multilingual E5 provider. The ranker supplies the required query:/passage: prefixes.
  * Model loading is lazy and SHA-256-gated; all native resources are independently owned.
  */
-class E5TextEmbeddingProvider(
+class E5TextEmbeddingProvider internal constructor(
     private val repository: E5ModelRepository,
     private val engine: NativeE5Engine = NativeE5Engine()
 ) : TextEmbeddingProvider, Closeable {
