@@ -21,9 +21,9 @@ class HybridKnowledgeRankerTest {
         val provider = TextEmbeddingProvider { texts ->
             texts.map { text ->
                 when {
-                    text.startsWith("horsepower") || text.startsWith("توان") -> floatArrayOf(1f, 0f)
-                    text.contains("توان موتور") -> floatArrayOf(0.98f, 0.02f)
-                    text.contains("رنگ") -> floatArrayOf(0f, 1f)
+                    text.startsWith("query: horsepower") || text.startsWith("query: توان") -> floatArrayOf(1f, 0f)
+                    text.startsWith("passage: ") && text.contains("توان موتور") -> floatArrayOf(0.98f, 0.02f)
+                    text.startsWith("passage: ") && text.contains("رنگ") -> floatArrayOf(0f, 1f)
                     else -> floatArrayOf(0.1f, 0.9f)
                 }
             }
@@ -40,6 +40,33 @@ class HybridKnowledgeRankerTest {
         val provider = TextEmbeddingProvider { listOf(floatArrayOf(Float.NaN)) }
         val result = HybridKnowledgeRanker(provider).rank("ilianalift", "کابین", candidates)
         assertEquals(RetrievalMode.LEXICAL_FALLBACK, result.mode)
+    }
+
+
+    @Test fun e5QueryAndPassagePrefixesAreAppliedExactlyOnce() {
+        val received = mutableListOf<String>()
+        val provider = TextEmbeddingProvider { texts ->
+            received += texts
+            texts.map { if (it.startsWith("query: ")) floatArrayOf(1f, 0f) else floatArrayOf(0.9f, 0.1f) }
+        }
+        val result = HybridKnowledgeRanker(provider).rank(
+            "ilianalift", "موتور کششی", candidates
+        )
+        assertEquals(RetrievalMode.HYBRID, result.mode)
+        assertEquals("query: موتور کششی", received.first())
+        assertTrue(received.drop(1).all { it.startsWith("passage: ") })
+        assertEquals(candidates.count { it.projectId == "ilianalift" }, received.size - 1)
+    }
+
+    @Test fun otherProjectsNeverReachEmbeddingProvider() {
+        val received = mutableListOf<String>()
+        val provider = TextEmbeddingProvider { texts ->
+            received += texts
+            texts.map { floatArrayOf(1f, 0f) }
+        }
+        HybridKnowledgeRanker(provider).rank("ilianalift", "توان موتور", candidates)
+        assertTrue(received.none { it.contains("Invoice workflow") })
+        assertTrue(received.drop(1).all { it.startsWith("passage: ") })
     }
 
     @Test fun blankQueryReturnsNoResults() {
