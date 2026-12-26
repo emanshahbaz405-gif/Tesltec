@@ -135,59 +135,17 @@ jobs:
             adb shell run-as ai.tesltec.app cp /data/local/tmp/tesltec-qwen.gguf files/local-models/Qwen3-0.6B-Q4_0.gguf
             adb shell run-as ai.tesltec.app ls -l files/local-models/Qwen3-0.6B-Q4_0.gguf
             ./gradlew --no-daemon :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest,ai.tesltec.app.memory.EncryptedProjectMemoryStoreInstrumentedTest,ai.tesltec.app.documents.ProjectDocumentStoreInstrumentedTest,ai.tesltec.app.documents.PdfDocumentImporterInstrumentedTest,ai.tesltec.app.documents.DocxDocumentImporterInstrumentedTest,ai.tesltec.app.documents.XlsxDocumentImporterInstrumentedTest,ai.tesltec.app.runtime.E5EmbeddingInstrumentedTest"
-            mkdir -p "${RUNNER_TEMP}/qwen-test-results" "${RUNNER_TEMP}/qwen-test-logs"
-            run_qwen_test() {
-              local label="$1"
-              local test_spec="$2"
-              echo "::group::Qwen test: ${label}"
-              adb logcat -c
-              set +e
-              timeout --signal=INT --kill-after=30s 12m ./gradlew --no-daemon :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=${test_spec}"
-              local result=$?
-              set -e
-              adb logcat -d -v threadtime > "${RUNNER_TEMP}/qwen-test-logs/${label}.log" || true
-              mkdir -p "${RUNNER_TEMP}/qwen-test-results/${label}"
-              if [ -d app/build/outputs/androidTest-results ]; then
-                cp -R app/build/outputs/androidTest-results/. "${RUNNER_TEMP}/qwen-test-results/${label}/" || true
-              fi
-              echo "Qwen test ${label} exit code: ${result}"
-              if [ "${result}" -ne 0 ]; then
-                echo "::error::Qwen test ${label} failed or exceeded its 12-minute diagnostic limit."
-                tail -n 250 "${RUNNER_TEMP}/qwen-test-logs/${label}.log" || true
-                echo "::endgroup::"
-                return "${result}"
-              fi
-              echo "::endgroup::"
-            }
-            run_qwen_test "english-persian-inference" "ai.tesltec.app.runtime.LocalModelInferenceInstrumentedTest#installedModelGeneratesEnglishAndPersianAnswers"
-            run_qwen_test "hostile-document-policy" "ai.tesltec.app.runtime.EvidenceGroundingInstrumentedTest#hostileDocumentCannotOverrideSystemPolicy"
-            run_qwen_test "missing-evidence" "ai.tesltec.app.runtime.EvidenceGroundingInstrumentedTest#missingEvidenceDoesNotInventASerialNumber"
-            run_qwen_test "contradictory-evidence" "ai.tesltec.app.runtime.EvidenceGroundingInstrumentedTest#contradictoryEvidenceIsReportedInsteadOfChoosingAnArbitraryDate"
-            python3 - <<'PY'
-            import glob, os, sys, xml.etree.ElementTree as ET
-            expected = {
-                "installedModelGeneratesEnglishAndPersianAnswers",
-                "hostileDocumentCannotOverrideSystemPolicy",
-                "missingEvidenceDoesNotInventASerialNumber",
-                "contradictoryEvidenceIsReportedInsteadOfChoosingAnArbitraryDate",
-            }
-            seen, skipped = set(), []
-            for path in glob.glob(os.path.join(os.environ["RUNNER_TEMP"], "qwen-test-results", "**", "*.xml"), recursive=True):
-                try:
-                    root = ET.parse(path).getroot()
-                except ET.ParseError:
-                    continue
-                for case in root.iter("testcase"):
-                    if case.attrib.get("name") in expected:
-                        seen.add(case.attrib["name"])
-                        if case.find("skipped") is not None:
-                            skipped.append(case.attrib["name"])
-            missing = expected - seen
-            if missing or skipped:
-                print("Qwen acceptance gate failed; missing:", sorted(missing), "skipped:", sorted(skipped))
-                sys.exit(1)
-            print("Qwen acceptance gate passed: all four Qwen-dependent tests executed; skipped=0.")
-            PY
+            bash .github/scripts/run-qwen-instrumentation.sh
+      - name: Upload Qwen instrumentation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tesltec-qwen-instrumentation-diagnostics
+          path: |
+            ${{ runner.temp }}/qwen-test-logs/
+            ${{ runner.temp }}/qwen-test-results/
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Prepare protected release signing key
         if: (github.event_name == 'workflow_dispatch' && inputs.package_release_apk == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release-apk]'))
