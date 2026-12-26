@@ -69,6 +69,31 @@ class HybridKnowledgeRankerTest {
         assertTrue(received.drop(1).all { it.startsWith("passage: ") })
     }
 
+
+    @Test fun weakSemanticSimilarityWithoutLexicalEvidenceReturnsNoContext() {
+        val unrelated = listOf(
+            KnowledgeCandidate("manual", "ilianalift", "Hydraulic pump", "Oil flow and pressure settings")
+        )
+        val provider = TextEmbeddingProvider { texts ->
+            texts.map { if (it.startsWith("query: ")) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f) }
+        }
+        val result = HybridKnowledgeRanker(provider).rank(
+            "ilianalift", "موضوع کاملاً متفاوت", unrelated
+        )
+        assertEquals(RetrievalMode.HYBRID, result.mode)
+        assertTrue("Weak unrelated evidence must not enter the model context.", result.items.isEmpty())
+    }
+
+    @Test fun exactLexicalEvidenceCanPassSemanticThreshold() {
+        val provider = TextEmbeddingProvider { texts ->
+            texts.map { if (it.startsWith("query: ")) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f) }
+        }
+        val result = HybridKnowledgeRanker(provider).rank(
+            "ilianalift", "موتور آسانسور", candidates
+        )
+        assertTrue(result.items.any { it.candidate.id == "elevator" })
+    }
+
     @Test fun blankQueryReturnsNoResults() {
         val result = HybridKnowledgeRanker().rank("ilianalift", "  ", candidates)
         assertTrue(result.items.isEmpty())
