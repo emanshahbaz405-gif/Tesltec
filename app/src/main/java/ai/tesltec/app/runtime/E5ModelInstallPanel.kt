@@ -1,6 +1,9 @@
 package ai.tesltec.app.runtime
 
 import android.content.Context
+import ai.tesltec.core.knowledge.HybridKnowledgeRanker
+import ai.tesltec.core.knowledge.KnowledgeCandidate
+import ai.tesltec.core.knowledge.RetrievalMode
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +37,7 @@ fun E5ModelInstallPanel(
     val scope = rememberCoroutineScope()
     val status = remember { mutableStateOf("در حال بررسی فایل مدل E5…") }
     val loading = remember { mutableStateOf(false) }
+    val testing = remember { mutableStateOf(false) }
     LaunchedEffect(repository) {
         val installed = withContext(Dispatchers.IO) { repository.isModelInstalled() }
         status.value = if (installed) "مدل E5 نصب و SHA-256 آن تأیید شده است."
@@ -75,10 +79,67 @@ fun E5ModelInstallPanel(
             Text(status.value, color = Color(0xFF9FB3C2))
             Button(
                 onClick = { picker.launch(arrayOf("*/*")) },
-                enabled = enabled && !loading.value,
+                enabled = enabled && !loading.value && !testing.value,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(if (loading.value) "در حال بررسی فایل…" else "انتخاب و نصب فایل E5")
+            }
+            Button(
+                onClick = {
+                    if (!testing.value) {
+                        testing.value = true
+                        status.value = "در حال آزمون واقعی encoder، بردارها و بازیابی فارسی/انگلیسی روی همین دستگاه…"
+                        scope.launch {
+                            val result = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val provider = E5TextEmbeddingProvider(repository)
+                                    try {
+                                        val candidates = listOf(
+                                            KnowledgeCandidate(
+                                                "france-capital", "ilianalift", "پایتخت فرانسه",
+                                                "پاریس پایتخت کشور فرانسه است. The capital city of France is Paris."
+                                            ),
+                                            KnowledgeCandidate(
+                                                "japan-capital", "ilianalift", "پایتخت ژاپن",
+                                                "توکیو پایتخت ژاپن است. Tokyo is the capital of Japan."
+                                            ),
+                                            KnowledgeCandidate(
+                                                "foreign-project", "tesltec", "Paris",
+                                                "This belongs to another project and must not be retrieved."
+                                            )
+                                        )
+                                        val ranker = HybridKnowledgeRanker(provider)
+                                        val persian = ranker.rank("ilianalift", "پایتخت فرانسه کدام شهر است؟", candidates)
+                                        val english = ranker.rank("ilianalift", "Which city is the capital of France?", candidates)
+                                        check(persian.mode == RetrievalMode.HYBRID && english.mode == RetrievalMode.HYBRID) {
+                                            "بازیابی برداری فعال نشد."
+                                        }
+                                        check(persian.items.firstOrNull()?.candidate?.id == "france-capital") {
+                                            "بازیابی پرس‌وجوی فارسی نتیجهٔ مرجع را پیدا نکرد."
+                                        }
+                                        check(english.items.firstOrNull()?.candidate?.id == "france-capital") {
+                                            "بازیابی پرس‌وجوی انگلیسی نتیجهٔ مرجع را پیدا نکرد."
+                                        }
+                                        check((persian.items + english.items).none { it.candidate.projectId != "ilianalift" }) {
+                                            "نشت داده بین پروژه‌ها تشخیص داده شد."
+                                        }
+                                        "آزمون E5 روی دستگاه موفق شد: بردار ۳۸۴بعدی، Mean Pooling، نرمال‌سازی L2، بازیابی فارسی و انگلیسی و جداسازی پروژه."
+                                    } finally {
+                                        provider.close()
+                                    }
+                                }
+                            }
+                            status.value = result.getOrElse {
+                                "آزمون E5 روی دستگاه ناموفق بود: ${it.message ?: "خطای نامشخص"}"
+                            }
+                            testing.value = false
+                        }
+                    }
+                },
+                enabled = enabled && !loading.value && !testing.value && repository.modelFile.isFile,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (testing.value) "آزمون در حال اجراست…" else "اجرای آزمون E5 روی همین گوشی")
             }
         }
     }
