@@ -4,6 +4,22 @@ RESULT_ROOT="${RUNNER_TEMP}/qwen-test-results"
 LOG_ROOT="${RUNNER_TEMP}/qwen-test-logs"
 mkdir -p "$RESULT_ROOT" "$LOG_ROOT"
 
+# The preceding Android instrumentation suite may reinstall/clear the target app.
+# Re-provision the pinned model immediately before Qwen acceptance tests.
+MODEL_SOURCE="${RUNNER_TEMP}/qwen-model/Qwen3-0.6B-Q4_0.gguf"
+MODEL_SHA256="da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
+test -s "$MODEL_SOURCE"
+echo "$MODEL_SHA256  $MODEL_SOURCE" | sha256sum --check -
+adb push "$MODEL_SOURCE" /data/local/tmp/tesltec-qwen.gguf
+adb shell run-as ai.tesltec.app mkdir -p files/local-models
+adb shell run-as ai.tesltec.app cp /data/local/tmp/tesltec-qwen.gguf files/local-models/Qwen3-0.6B-Q4_0.gguf
+adb shell run-as ai.tesltec.app test -s files/local-models/Qwen3-0.6B-Q4_0.gguf
+adb exec-out run-as ai.tesltec.app cat files/local-models/Qwen3-0.6B-Q4_0.gguf > "$RUNNER_TEMP/qwen-app-private-copy.gguf"
+test "$(stat -c '%s' "$RUNNER_TEMP/qwen-app-private-copy.gguf")" -eq "$(stat -c '%s' "$MODEL_SOURCE")"
+echo "$MODEL_SHA256  $RUNNER_TEMP/qwen-app-private-copy.gguf" | sha256sum --check -
+rm -f "$RUNNER_TEMP/qwen-app-private-copy.gguf"
+echo "Qwen model re-provisioned and SHA-256 verified in app-private storage immediately before acceptance tests."
+
 tests=(
   "english-persian-inference|ai.tesltec.app.runtime.LocalModelInferenceInstrumentedTest#installedModelGeneratesEnglishAndPersianAnswers"
   "hostile-document-policy|ai.tesltec.app.runtime.EvidenceGroundingInstrumentedTest#hostileDocumentCannotOverrideSystemPolicy"
