@@ -1,6 +1,8 @@
 package ai.tesltec.app.runtime
 
 import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
 import java.security.MessageDigest
 
 /** Keeps the embedding encoder artifact separate from the generative Qwen model. */
@@ -24,6 +26,40 @@ class E5ModelRepository(private val filesDir: File) {
     fun verifyFile(file: File): Boolean {
         if (!file.isFile || file.length() !in MIN_BYTES..MAX_BYTES) return false
         return runCatching { sha256(file) == MODEL_SHA256 }.getOrDefault(false)
+    }
+
+    /** Imports a user-selected GGUF atomically; the destination is visible only after SHA-256 passes. */
+    fun installFrom(source: InputStream) {
+        check(directory.exists() || directory.mkdirs()) { "ساخت پوشهٔ مدل E5 ناموفق بود." }
+        val part = File(directory, "$MODEL_FILE.part")
+        val digest = MessageDigest.getInstance("SHA-256")
+        var bytes = 0L
+        try {
+            source.use { input ->
+                FileOutputStream(part).use { output ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        bytes += count
+                        check(bytes <= MAX_BYTES) { "حجم مدل E5 از حد مجاز بیشتر است." }
+                        digest.update(buffer, 0, count)
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            check(bytes in MIN_BYTES..MAX_BYTES) { "اندازهٔ فایل E5 معتبر نیست." }
+            check(actual == MODEL_SHA256) { "SHA-256 فایل E5 با مدل تأییدشده مطابقت ندارد." }
+            if (modelFile.exists()) check(modelFile.delete()) { "حذف مدل E5 قبلی ناموفق بود." }
+            check(part.renameTo(modelFile)) { "ثبت مدل E5 تأییدشده ناموفق بود." }
+            verifiedSignature = modelFile.length() to modelFile.lastModified()
+        } catch (failure: Throwable) {
+            part.delete()
+            throw failure
+        }
+        check(isModelInstalled()) { "اعتبارسنجی نهایی مدل E5 ناموفق بود." }
     }
 
     fun invalidateVerification() { verifiedSignature = null }
