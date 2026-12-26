@@ -525,6 +525,21 @@ private fun TesltecApp(activity: ComponentActivity) {
                     e5EmbeddingProvider.close()
                     setProviderStatus("مدل E5 تأیید شد؛ بازیابی معنایی در درخواست‌های بعدی فعال می‌شود.")
                 }
+                LocalModelSettingsPanel(
+                    repository = localModelRepository,
+                    onModelReady = {
+                        localModelProvider.value?.close()
+                        localModelProvider.value = null
+                        setProviderStatus("مدل زبانی Qwen دریافت و SHA-256 آن تأیید شد.")
+                    },
+                    onModelRemoved = {
+                        localModelProvider.value?.close()
+                        localModelProvider.value = null
+                        localModelEnabled.value = false
+                        preferences.edit().putBoolean("local_model_enabled", false).apply()
+                        setProviderStatus("مدل Qwen حذف شد و حالت محلی غیرفعال شد.")
+                    }
+                )
                 if (showAssistantManager.value) {
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -779,21 +794,6 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     label = { Text("مدل محلی ARM64") }
                                 )
                             }
-                            LocalModelSettingsPanel(
-                                repository = localModelRepository,
-                                onModelReady = {
-                                    localModelProvider.value?.close()
-                                    localModelProvider.value = null
-                                    status.value = "مدل دریافت و صحت آن تأیید شد."
-                                },
-                                onModelRemoved = {
-                                    localModelProvider.value?.close()
-                                    localModelProvider.value = null
-                                    localModelEnabled.value = false
-                                    preferences.edit().putBoolean("local_model_enabled", false).apply()
-                                    status.value = "مدل حذف شد و حالت محلی غیرفعال شد."
-                                }
-                            )
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
