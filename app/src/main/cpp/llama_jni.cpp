@@ -2,6 +2,8 @@
 #include <android/log.h>
 #include <llama.h>
 #include <atomic>
+#include <cmath>
+#include <climits>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -111,4 +113,153 @@ Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeClose(JNIEnv *,jobject,jlong
     if(h->model) { llama_model_free(h->model); h->model=nullptr; }
   }
   delete h;
+}
+
+
+// Independent multilingual E5 encoder. It never shares Qwen's model/context handle.
+struct E5EmbeddingHandle {
+  llama_model *model = nullptr;
+  llama_context *context = nullptr;
+  std::mutex mutex;
+  int32_t dimensions = 0;
+};
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_ai_tesltec_app_runtime_NativeE5Engine_nativeLoad(
+    JNIEnv *env, jobject, jstring rawPath, jint contextSize, jint threads) {
+  const auto file = fromJString(env, rawPath);
+  if (file.empty() || contextSize < 128 || contextSize > 512 || threads < 1 || threads > 8) {
+    throwState(env, "پارامترهای بارگذاری موتور E5 معتبر نیست.");
+    return 0;
+  }
+  llama_backend_init();
+  auto handle = std::make_unique<E5EmbeddingHandle>();
+  auto modelParams = llama_model_default_params();
+  modelParams.n_gpu_layers = 0;
+  handle->model = llama_model_load_from_file(file.c_str(), modelParams);
+  if (!handle->model) {
+    LOGE("E5 model load failed");
+    throwState(env, "بارگذاری مدل برداری E5 ناموفق بود.");
+    return 0;
+  }
+  if (!llama_model_has_encoder(handle->model)) {
+    LOGE("E5 GGUF does not expose an encoder");
+    llama_model_free(handle->model);
+    handle->model = nullptr;
+    throwState(env, "فایل انتخاب‌شده یک مدل encoder معتبر E5 نیست.");
+    return 0;
+  }
+  handle->dimensions = llama_model_n_embd(handle->model);
+  if (handle->dimensions != 384) {
+    LOGE("unexpected E5 embedding dimension: %d", handle->dimensions);
+    llama_model_free(handle->model);
+    handle->model = nullptr;
+    throwState(env, "ابعاد مدل E5 با مقدار معتبر ۳۸۴ مطابقت ندارد.");
+    return 0;
+  }
+  auto contextParams = llama_context_default_params();
+  contextParams.n_ctx = static_cast<uint32_t>(contextSize);
+  contextParams.n_batch = static_cast<uint32_t>(contextSize);
+  contextParams.n_ubatch = static_cast<uint32_t>(contextSize);
+  contextParams.n_threads = threads;
+  contextParams.n_threads_batch = threads;
+  contextParams.pooling_type = LLAMA_POOLING_TYPE_MEAN;
+  contextParams.attention_type = LLAMA_ATTENTION_TYPE_NON_CAUSAL;
+  contextParams.embeddings = true;
+  contextParams.offload_kqv = false;
+  handle->context = llama_init_from_model(handle->model, contextParams);
+  if (!handle->context) {
+    llama_model_free(handle->model);
+    handle->model = nullptr;
+    throwState(env, "ساخت زمینهٔ مستقل موتور E5 ناموفق بود.");
+    return 0;
+  }
+  return reinterpret_cast<jlong>(handle.release());
+}
+
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_ai_tesltec_app_runtime_NativeE5Engine_nativeEmbed(
+    JNIEnv *env, jobject, jlong rawHandle, jstring rawText) {
+  auto *handle = reinterpret_cast<E5EmbeddingHandle *>(rawHandle);
+  if (!handle) {
+    throwState(env, "موتور E5 بارگذاری نشده است.");
+    return nullptr;
+  }
+  std::lock_guard<std::mutex> lock(handle->mutex);
+  const auto input = fromJString(env, rawText);
+  if (input.empty() || input.size() > 64 * 1024) {
+    throwState(env, "متن ورودی E5 خالی یا بیش از حد مجاز است.");
+    return nullptr;
+  }
+  const auto *vocab = llama_model_get_vocab(handle->model);
+  int32_t count = llama_tokenize(
+      vocab, input.c_str(), static_cast<int32_t>(input.size()), nullptr, 0, true, false);
+  if (count >= 0 || count == INT32_MIN) {
+    LOGE("E5 tokenization sizing failed: %d", count);
+    throwState(env, "توکن‌سازی ورودی E5 ناموفق بود.");
+    return nullptr;
+  }
+  std::vector<llama_token> tokens(static_cast<size_t>(-count));
+  count = llama_tokenize(
+      vocab, input.c_str(), static_cast<int32_t>(input.size()),
+      tokens.data(), static_cast<int32_t>(tokens.size()), true, false);
+  if (count <= 0 || count > 512) {
+    LOGE("E5 token count outside supported range: %d", count);
+    throwState(env, "طول ورودی E5 باید بین ۱ تا ۵۱۲ توکن باشد.");
+    return nullptr;
+  }
+  tokens.resize(static_cast<size_t>(count));
+  auto batch = llama_batch_get_one(tokens.data(), count);
+  const int32_t encodeResult = llama_encode(handle->context, batch);
+  if (encodeResult != 0) {
+    LOGE("E5 encoder execution failed: %d", encodeResult);
+    throwState(env, "اجرای encoder مدل E5 ناموفق بود.");
+    return nullptr;
+  }
+  const float *pooled = llama_get_embeddings_seq(handle->context, 0);
+  if (!pooled) {
+    LOGE("E5 mean-pooled embedding is unavailable");
+    throwState(env, "بردار Mean Pooling از موتور E5 دریافت نشد.");
+    return nullptr;
+  }
+  double normSquared = 0.0;
+  for (int32_t i = 0; i < handle->dimensions; ++i) {
+    if (!std::isfinite(pooled[i])) {
+      throwState(env, "بردار E5 شامل مقدار غیرمعتبر است.");
+      return nullptr;
+    }
+    normSquared += static_cast<double>(pooled[i]) * pooled[i];
+  }
+  if (!std::isfinite(normSquared) || normSquared <= 1e-20) {
+    throwState(env, "نُرم بردار E5 صفر یا غیرمعتبر است.");
+    return nullptr;
+  }
+  const double inverseNorm = 1.0 / std::sqrt(normSquared);
+  jfloatArray output = env->NewFloatArray(handle->dimensions);
+  if (!output) return nullptr;
+  std::vector<jfloat> normalized(static_cast<size_t>(handle->dimensions));
+  for (int32_t i = 0; i < handle->dimensions; ++i) {
+    normalized[static_cast<size_t>(i)] = static_cast<jfloat>(pooled[i] * inverseNorm);
+  }
+  env->SetFloatArrayRegion(output, 0, handle->dimensions, normalized.data());
+  return output;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_ai_tesltec_app_runtime_NativeE5Engine_nativeClose(
+    JNIEnv *, jobject, jlong rawHandle) {
+  auto *handle = reinterpret_cast<E5EmbeddingHandle *>(rawHandle);
+  if (!handle) return;
+  {
+    std::lock_guard<std::mutex> lock(handle->mutex);
+    if (handle->context) {
+      llama_free(handle->context);
+      handle->context = nullptr;
+    }
+    if (handle->model) {
+      llama_model_free(handle->model);
+      handle->model = nullptr;
+    }
+  }
+  delete handle;
 }
