@@ -55,7 +55,10 @@ class ModelCatalogDiscoveryTest {
             {"name":"models/gemini-a","displayName":"Gemini A","supportedGenerationMethods":["generateContent"]},
             {"name":"models/embed-only","supportedGenerationMethods":["embedContent"]}
         ]}"""))
-        val result = discovery().discover(ProviderKind.GEMINI, "gemini")
+        val result = discovery().discover(
+            ProviderKind.GEMINI, "gemini",
+            "https://localhost:${server.port}/v1beta/models"
+        )
         assertEquals(listOf("gemini-a"), result.map { it.id })
         val request = server.takeRequest()
         assertEquals("/v1beta/models", request.path)
