@@ -22,7 +22,7 @@ class LocalModelProviderTest {
     @Test fun loadsModelOnceAndReturnsAssistantMessage() = runBlocking {
         val model = File(temporary.root, "fixture.gguf").apply { writeText("fixture") }
         val engine = FakeEngine()
-        val provider = LocalModelProvider(model, engine)
+        val provider = LocalModelProvider(model, engine, maxOutputTokens = 32)
         val first = provider.complete(listOf(ModelMessage("user", "سلام")))
         val second = provider.complete(listOf(ModelMessage("user", "hello")))
         assertEquals("assistant", first.role)
@@ -30,6 +30,8 @@ class LocalModelProviderTest {
         assertEquals("local response", second.content)
         assertEquals(1, engine.loadCount.get())
         assertEquals(2, engine.generateCount.get())
+        assertTrue("Qwen generation limit must stay bounded for CI devices", engine.maxTokens <= 32)
+        assertEquals(4, engine.loadThreads)
     }
 
     @Test fun coroutineCancellationReachesNativeEngine() = runBlocking {
@@ -46,16 +48,24 @@ class LocalModelProviderTest {
     private class FakeEngine(private val blockGeneration: Boolean = false) : LocalInferenceEngine {
         val loadCount = AtomicInteger()
         val generateCount = AtomicInteger()
+        @Volatile var loadThreads = 0
+            private set
+        @Volatile var maxTokens = Int.MAX_VALUE
+            private set
         val generationStarted = CountDownLatch(1)
         private val releaseGeneration = CountDownLatch(1)
         val cancelCalled = CountDownLatch(1)
         @Volatile var cancelled = false
             private set
 
-        override fun load(path: String, contextSize: Int, threads: Int) { loadCount.incrementAndGet() }
+        override fun load(path: String, contextSize: Int, threads: Int) {
+            loadCount.incrementAndGet()
+            loadThreads = threads
+        }
         override fun countTokens(prompt: String): Int = (prompt.length + 3) / 4
         override fun generate(prompt: String, maxTokens: Int): String {
             generateCount.incrementAndGet()
+            this.maxTokens = minOf(this.maxTokens, maxTokens)
             generationStarted.countDown()
             if (blockGeneration) releaseGeneration.await(10, TimeUnit.SECONDS)
             return "local response"
