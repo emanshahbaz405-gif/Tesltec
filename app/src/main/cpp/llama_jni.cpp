@@ -77,7 +77,7 @@ Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeGenerate(JNIEnv *env,jobject
   llama_memory_clear(llama_get_memory(h->context),true); llama_sampler_reset(h->sampler);
   auto batch=llama_batch_get_one(tokens.data(),static_cast<int32_t>(tokens.size()));
   const int32_t promptDecode=llama_decode(h->context,batch);
-  if(promptDecode!=0) { LOGE("prompt decode failed: code=%d tokens=%zu n_ctx=%u n_batch=%u",promptDecode,tokens.size(),llama_n_ctx(h->context),llama_n_batch(h->context)); throwState(env,"پردازش ورودی Qwen ناموفق شد؛ کد خطا: "+std::to_string(promptDecode)); return nullptr; }
+  if(promptDecode!=0) { LOGE("prompt decode failed: code=%d tokens=%zu n_ctx=%u n_batch=%u",promptDecode,tokens.size(),llama_n_ctx(h->context),llama_n_batch(h->context)); const std::string errorMessage="پردازش ورودی Qwen ناموفق شد؛ کد خطا: "+std::to_string(promptDecode); throwState(env,errorMessage.c_str()); return nullptr; }
   std::string output; std::vector<char> piece(16384);
   for(int i=0;i<maxTokens&&!h->cancelled.load();++i) {
     const auto token=llama_sampler_sample(h->sampler,h->context,-1);
