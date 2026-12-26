@@ -36,7 +36,7 @@ fun LocalModelSettingsPanel(
     val message = remember { mutableStateOf(if (installed.value) "مدل دریافت و SHA-256 آن تأیید شده است." else "مدل محلی هنوز دریافت نشده است.") }
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("موتور محلی ARM64 • Qwen3-0.6B Q4_0", color = Color.White)
+            Text("موتور هوش مصنوعی محلی • ARM64", color = Color.White)
             Text("حدود ۴۲۹ مگابایت؛ جدا از APK و در فضای خصوصی برنامه ذخیره می‌شود.", color = Color(0xFF9FB3C2), fontSize = 11.sp)
             if (downloading.value) LinearProgressIndicator(progress = { progress.value }, modifier = Modifier.fillMaxWidth())
             Text(message.value, color = Color(0xFF9FB3C2), fontSize = 11.sp)
