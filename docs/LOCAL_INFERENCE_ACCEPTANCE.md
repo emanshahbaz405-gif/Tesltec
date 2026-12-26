@@ -4,12 +4,13 @@ The local model is a private, user-provisioned GGUF file and is intentionally no
 
 ## Automated device test
 
-`LocalModelInferenceInstrumentedTest` exercises the real `LocalModelProvider` → JNI → llama.cpp path with two prompts:
+`LocalModelInferenceInstrumentedTest` exercises the real `LocalModelProvider` → JNI → llama.cpp path with three prompts:
 
 - an exact English response token (`TESLTEC_INFERENCE_OK`);
-- a simple Persian arithmetic response.
+- a simple Persian arithmetic response;
+- a longer Persian prompt to exercise context-budget handling.
 
-The test first calls `LocalModelRepository.isModelInstalled()`, which verifies the pinned model's expected size and SHA-256. If the verified model is absent, JUnit marks the test as assumption-skipped. This is expected on clean GitHub emulators and is **not** evidence that inference passed.
+The test calls `LocalModelRepository.isModelInstalled()`, which verifies the pinned model's expected size and SHA-256. Missing or invalid model data is a hard test failure in this acceptance test; a skipped test is never counted as inference success. CI provisions the pinned model into the target app's private `filesDir` before running the Qwen acceptance suite.
 
 ## Physical-device acceptance
 

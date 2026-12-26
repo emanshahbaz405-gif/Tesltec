@@ -24,7 +24,8 @@ permissions:
 
 concurrency:
   group: android-build-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve an expensive validation run when another main commit is pushed.
+  cancel-in-progress: false
 
 jobs:
   validate:
@@ -134,9 +135,14 @@ jobs:
             adb shell run-as ai.tesltec.app mkdir -p files/local-models
             adb shell run-as ai.tesltec.app cp /data/local/tmp/tesltec-qwen.gguf files/local-models/Qwen3-0.6B-Q4_0.gguf
             adb shell run-as ai.tesltec.app test -s files/local-models/Qwen3-0.6B-Q4_0.gguf
-            APP_QWEN_SHA="$(adb shell run-as ai.tesltec.app sha256sum files/local-models/Qwen3-0.6B-Q4_0.gguf | awk '{print $1}' | tr -d '\r')"
-            test "$APP_QWEN_SHA" = "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
-            echo "Verified Qwen in target app filesDir using run-as relative path"
+            mkdir -p "${RUNNER_TEMP}/qwen-test-logs" "${RUNNER_TEMP}/qwen-test-results"
+            printf 'Qwen provisioning started; verifying bytes read back from app-private filesDir.\n' > "${RUNNER_TEMP}/qwen-test-logs/provisioning.log"
+            adb exec-out run-as ai.tesltec.app cat files/local-models/Qwen3-0.6B-Q4_0.gguf > "${RUNNER_TEMP}/qwen-app-private-copy.gguf"
+            test "$(stat -c '%s' "${RUNNER_TEMP}/qwen-app-private-copy.gguf")" -eq "$(stat -c '%s' "${RUNNER_TEMP}/qwen-model/Qwen3-0.6B-Q4_0.gguf")"
+            echo "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4  ${RUNNER_TEMP}/qwen-app-private-copy.gguf" | sha256sum --check -
+            rm -f "${RUNNER_TEMP}/qwen-app-private-copy.gguf"
+            printf 'Qwen app-private copy size and SHA-256 verified successfully.\n' >> "${RUNNER_TEMP}/qwen-test-logs/provisioning.log"
+            echo "Verified Qwen bytes read from target app filesDir using run-as cat"
             adb shell run-as ai.tesltec.app ls -l files/local-models/Qwen3-0.6B-Q4_0.gguf
             ./gradlew --no-daemon :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest,ai.tesltec.app.memory.EncryptedProjectMemoryStoreInstrumentedTest,ai.tesltec.app.documents.ProjectDocumentStoreInstrumentedTest,ai.tesltec.app.documents.PdfDocumentImporterInstrumentedTest,ai.tesltec.app.documents.DocxDocumentImporterInstrumentedTest,ai.tesltec.app.documents.XlsxDocumentImporterInstrumentedTest,ai.tesltec.app.runtime.E5EmbeddingInstrumentedTest"
             bash .github/scripts/run-qwen-instrumentation.sh
