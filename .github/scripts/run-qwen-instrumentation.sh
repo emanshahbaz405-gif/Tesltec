@@ -19,10 +19,18 @@ adb push "$MODEL_SOURCE" /data/local/tmp/tesltec-qwen.gguf
 adb shell run-as ai.tesltec.app mkdir -p files/local-models
 adb shell run-as ai.tesltec.app cp /data/local/tmp/tesltec-qwen.gguf files/local-models/Qwen3-0.6B-Q4_0.gguf
 adb shell run-as ai.tesltec.app test -s files/local-models/Qwen3-0.6B-Q4_0.gguf
-adb exec-out run-as ai.tesltec.app cat files/local-models/Qwen3-0.6B-Q4_0.gguf > "$RUNNER_TEMP/qwen-app-private-copy.gguf"
-test "$(stat -c '%s' "$RUNNER_TEMP/qwen-app-private-copy.gguf")" -eq "$(stat -c '%s' "$MODEL_SOURCE")"
-echo "$MODEL_SHA256  $RUNNER_TEMP/qwen-app-private-copy.gguf" | sha256sum --check -
-rm -f "$RUNNER_TEMP/qwen-app-private-copy.gguf"
+DEVICE_MODEL="files/local-models/Qwen3-0.6B-Q4_0.gguf"
+expected_size="$(stat -c '%s' "$MODEL_SOURCE")"
+device_size="$(adb shell run-as ai.tesltec.app stat -c '%s' "$DEVICE_MODEL" | tr -d '\r')"
+device_sha="$(adb shell run-as ai.tesltec.app sha256sum "$DEVICE_MODEL" | tr -d '\r' | cut -d' ' -f1)"
+echo "Qwen size: expected=$expected_size device=$device_size"
+echo "Qwen sha256: expected=$MODEL_SHA256 device=$device_sha"
+if [ "$device_size" != "$expected_size" ] || [ "$device_sha" != "$MODEL_SHA256" ]; then
+  echo "::error::Qwen app-private copy does not match the pinned model."
+  adb shell df /data || true
+  exit 1
+fi
+adb shell rm -f /data/local/tmp/tesltec-qwen.gguf
 echo "Qwen model re-provisioned and SHA-256 verified in app-private storage immediately before the single Qwen instrumentation invocation."
 
 # Run every Qwen-dependent acceptance test in ONE Gradle invocation.
