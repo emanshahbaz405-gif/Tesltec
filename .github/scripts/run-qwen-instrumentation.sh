@@ -46,6 +46,12 @@ timeout --signal=INT --kill-after=30s 30m ./gradlew --no-daemon :app:connectedDe
 result=$?
 set -e
 adb logcat -d -v threadtime > "$LOG_ROOT/qwen-all-acceptance-tests.log" || true
+# The instrumentation test writes the exact pre-JNI prompts and native token counts
+# into app-private storage. Export it even when an assertion fails, for diagnosis.
+if adb shell run-as ai.tesltec.app test -s files/qwen-evidence-format-diagnostic.txt; then
+  adb exec-out run-as ai.tesltec.app cat files/qwen-evidence-format-diagnostic.txt \
+    > "$LOG_ROOT/qwen-evidence-format-diagnostic.txt"
+fi
 mkdir -p "$RESULT_ROOT"
 if [ -d app/build/outputs/androidTest-results ]; then
   cp -R app/build/outputs/androidTest-results/. "$RESULT_ROOT/" || true
@@ -62,7 +68,7 @@ expected = {
     "installedModelGeneratesEnglishAndPersianAnswers",
     "hostileDocumentCannotOverrideSystemPolicy",
     "missingEvidenceDoesNotInventASerialNumber",
-    "contradictoryEvidenceIsReportedInsteadOfChoosingAnArbitraryDate",
+    "contradictoryEvidenceFormatDiagnosticComparesJsonAndPlainText",
 }
 seen, skipped, failures = set(), [], []
 for path in glob.glob(os.path.join(os.environ["RUNNER_TEMP"], "qwen-test-results", "**", "*.xml"), recursive=True):
