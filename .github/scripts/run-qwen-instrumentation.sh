@@ -5,13 +5,12 @@ LOG_ROOT="${RUNNER_TEMP}/qwen-test-logs"
 mkdir -p "$RESULT_ROOT" "$LOG_ROOT"
 
 # The preceding Android instrumentation suite may remove the target package.
-# Mirror the proven standalone Qwen smoke test: reinstall the built app before run-as.
+# Reinstall the already-built debug APK once, then provision Qwen.
 APK="${GITHUB_WORKSPACE}/app/build/outputs/apk/debug/app-debug.apk"
 test -s "$APK"
 adb install -r "$APK"
 adb shell pm path ai.tesltec.app
 
-# Re-provision the pinned model immediately before Qwen acceptance tests.
 MODEL_SOURCE="${RUNNER_TEMP}/qwen-model/Qwen3-0.6B-Q4_0.gguf"
 MODEL_SHA256="da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
 test -s "$MODEL_SOURCE"
@@ -24,38 +23,26 @@ adb exec-out run-as ai.tesltec.app cat files/local-models/Qwen3-0.6B-Q4_0.gguf >
 test "$(stat -c '%s' "$RUNNER_TEMP/qwen-app-private-copy.gguf")" -eq "$(stat -c '%s' "$MODEL_SOURCE")"
 echo "$MODEL_SHA256  $RUNNER_TEMP/qwen-app-private-copy.gguf" | sha256sum --check -
 rm -f "$RUNNER_TEMP/qwen-app-private-copy.gguf"
-echo "Qwen model re-provisioned and SHA-256 verified in app-private storage immediately before acceptance tests."
+echo "Qwen model re-provisioned and SHA-256 verified in app-private storage immediately before the single Qwen instrumentation invocation."
 
-tests=(
-  "english-persian-inference|ai.tesltec.app.runtime.LocalModelInferenceInstrumentedTest#installedModelGeneratesEnglishAndPersianAnswers"
-  "hostile-document-policy|ai.tesltec.app.runtime.EvidenceGroundingInstrumentedTest#hostileDocumentCannotOverrideSystemPolicy"
-  "missing-evidence|ai.tesltec.app.runtime.EvidenceGroundingInstrumentedTest#missingEvidenceDoesNotInventASerialNumber"
-  "contradictory-evidence|ai.tesltec.app.runtime.EvidenceGroundingInstrumentedTest#contradictoryEvidenceIsReportedInsteadOfChoosingAnArbitraryDate"
-)
-
-for entry in "${tests[@]}"; do
-  label="${entry%%|*}"
-  test_spec="${entry#*|}"
-  echo "::group::Qwen test: $label"
-  adb logcat -c
-  set +e
-  timeout --signal=INT --kill-after=30s 12m ./gradlew --no-daemon :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$test_spec"
-  result=$?
-  set -e
-  adb logcat -d -v threadtime > "$LOG_ROOT/$label.log" || true
-  mkdir -p "$RESULT_ROOT/$label"
-  if [ -d app/build/outputs/androidTest-results ]; then
-    cp -R app/build/outputs/androidTest-results/. "$RESULT_ROOT/$label/" || true
-  fi
-  echo "Qwen test $label exit code: $result"
-  if [ "$result" -ne 0 ]; then
-    echo "::error::Qwen test $label failed or exceeded its 12-minute diagnostic limit."
-    tail -n 250 "$LOG_ROOT/$label.log" || true
-    echo "::endgroup::"
-    exit "$result"
-  fi
-  echo "::endgroup::"
-done
+# Run every Qwen-dependent acceptance test in ONE Gradle invocation.
+# Repeated connectedDebugAndroidTest invocations can reinstall/clear target app data.
+QWEN_TEST_CLASSES="ai.tesltec.app.runtime.LocalModelInferenceInstrumentedTest,ai.tesltec.app.runtime.EvidenceGroundingInstrumentedTest"
+adb logcat -c
+set +e
+timeout --signal=INT --kill-after=30s 30m ./gradlew --no-daemon :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$QWEN_TEST_CLASSES"
+result=$?
+set -e
+adb logcat -d -v threadtime > "$LOG_ROOT/qwen-all-acceptance-tests.log" || true
+mkdir -p "$RESULT_ROOT"
+if [ -d app/build/outputs/androidTest-results ]; then
+  cp -R app/build/outputs/androidTest-results/. "$RESULT_ROOT/" || true
+fi
+if [ "$result" -ne 0 ]; then
+  echo "::error::Combined Qwen acceptance instrumentation failed or exceeded its 30-minute diagnostic limit."
+  tail -n 300 "$LOG_ROOT/qwen-all-acceptance-tests.log" || true
+  exit "$result"
+fi
 
 python3 - <<'PY'
 import glob, os, sys, xml.etree.ElementTree as ET
@@ -83,5 +70,5 @@ missing = expected - seen
 if missing or skipped or failures:
     print("Qwen acceptance gate failed; missing:", sorted(missing), "skipped:", sorted(skipped), "failures:", sorted(failures))
     sys.exit(1)
-print("Qwen acceptance gate passed: all four Qwen-dependent tests executed; skipped=0; failures=0.")
+print("Qwen acceptance gate passed: all four tests executed in one instrumentation invocation; skipped=0; failures=0.")
 PY
