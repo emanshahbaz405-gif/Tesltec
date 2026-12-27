@@ -4,6 +4,7 @@ import ai.tesltec.core.knowledge.UntrustedEvidenceEnvelope
 import ai.tesltec.core.model.ModelMessage
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import android.util.Log
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
@@ -142,6 +143,7 @@ class EvidenceGroundingInstrumentedTest {
             }
         } finally {
             recordingEngine.persist()
+            recordingEngine.emitToLogcat()
             provider.close()
         }
     }
@@ -177,6 +179,10 @@ class EvidenceGroundingInstrumentedTest {
             record.answer = answer
             persist()
             return answer
+        }
+
+        fun emitToLogcat() {
+            outputFile.readLines().forEach { line -> Log.i("TesltecEvidenceDiag", line) }
         }
 
         fun persist() {

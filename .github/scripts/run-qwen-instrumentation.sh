@@ -46,11 +46,13 @@ timeout --signal=INT --kill-after=30s 30m ./gradlew --no-daemon :app:connectedDe
 result=$?
 set -e
 adb logcat -d -v threadtime > "$LOG_ROOT/qwen-all-acceptance-tests.log" || true
-# The instrumentation test writes the exact pre-JNI prompts and native token counts
-# into app-private storage. Export it even when an assertion fails, for diagnosis.
-if adb shell run-as ai.tesltec.app test -s files/qwen-evidence-format-diagnostic.txt; then
-  adb exec-out run-as ai.tesltec.app cat files/qwen-evidence-format-diagnostic.txt \
-    > "$LOG_ROOT/qwen-evidence-format-diagnostic.txt"
+# The emulator runner may uninstall the target package after instrumentation.
+# Export the test's synthetic diagnostic through logcat instead of relying on run-as.
+grep -F 'I/TesltecEvidenceDiag' "$LOG_ROOT/qwen-all-acceptance-tests.log" \
+  > "$LOG_ROOT/qwen-evidence-format-diagnostic.txt" || true
+if [ "$result" -eq 0 ] && [ ! -s "$LOG_ROOT/qwen-evidence-format-diagnostic.txt" ]; then
+  echo "::error::Instrumentation passed but the Qwen evidence diagnostic was not exported to logcat."
+  exit 1
 fi
 mkdir -p "$RESULT_ROOT"
 if [ -d app/build/outputs/androidTest-results ]; then
