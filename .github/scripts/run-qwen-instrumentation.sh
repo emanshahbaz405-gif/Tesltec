@@ -62,7 +62,7 @@ import glob, os, sys, xml.etree.ElementTree as ET
 expected = {
     "installedModelGeneratesEnglishAndPersianAnswers",
     "hostileDocumentCannotOverrideSystemPolicy",
-    "missingDocumentEvidenceDoesNotInventASerialNumber",
+    "missingEvidenceDoesNotInventASerialNumber",
     "contradictoryEvidenceIsReportedInsteadOfChoosingAnArbitraryDate",
 }
 seen, skipped, failures = set(), [], []
