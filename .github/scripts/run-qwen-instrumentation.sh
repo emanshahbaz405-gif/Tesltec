@@ -4,7 +4,13 @@ RESULT_ROOT="${RUNNER_TEMP}/qwen-test-results"
 LOG_ROOT="${RUNNER_TEMP}/qwen-test-logs"
 mkdir -p "$RESULT_ROOT" "$LOG_ROOT"
 
-# The preceding Android instrumentation suite may reinstall/clear the target app.
+# The preceding Android instrumentation suite may remove the target package.
+# Mirror the proven standalone Qwen smoke test: reinstall the built app before run-as.
+APK="${GITHUB_WORKSPACE}/app/build/outputs/apk/debug/app-debug.apk"
+test -s "$APK"
+adb install -r "$APK"
+adb shell pm path ai.tesltec.app
+
 # Re-provision the pinned model immediately before Qwen acceptance tests.
 MODEL_SOURCE="${RUNNER_TEMP}/qwen-model/Qwen3-0.6B-Q4_0.gguf"
 MODEL_SHA256="da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
@@ -56,7 +62,7 @@ import glob, os, sys, xml.etree.ElementTree as ET
 expected = {
     "installedModelGeneratesEnglishAndPersianAnswers",
     "hostileDocumentCannotOverrideSystemPolicy",
-    "missingEvidenceDoesNotInventASerialNumber",
+    "missingDocumentEvidenceDoesNotInventASerialNumber",
     "contradictoryEvidenceIsReportedInsteadOfChoosingAnArbitraryDate",
 }
 seen, skipped, failures = set(), [], []
