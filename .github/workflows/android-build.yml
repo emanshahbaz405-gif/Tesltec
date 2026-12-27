@@ -141,11 +141,19 @@ jobs:
             adb shell run-as ai.tesltec.app test -s files/local-models/Qwen3-0.6B-Q4_0.gguf
             mkdir -p "${RUNNER_TEMP}/qwen-test-logs" "${RUNNER_TEMP}/qwen-test-results"
             printf 'Qwen provisioning started; verifying bytes read back from app-private filesDir.\n' > "${RUNNER_TEMP}/qwen-test-logs/provisioning.log"
-            adb exec-out run-as ai.tesltec.app cat files/local-models/Qwen3-0.6B-Q4_0.gguf > "${RUNNER_TEMP}/qwen-app-private-copy.gguf"
-            test "$(stat -c '%s' "${RUNNER_TEMP}/qwen-app-private-copy.gguf")" -eq "$(stat -c '%s' "${RUNNER_TEMP}/qwen-model/Qwen3-0.6B-Q4_0.gguf")"
-            echo "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4  ${RUNNER_TEMP}/qwen-app-private-copy.gguf" | sha256sum --check -
-            rm -f "${RUNNER_TEMP}/qwen-app-private-copy.gguf"
-            printf 'Qwen app-private copy size and SHA-256 verified successfully.\n' >> "${RUNNER_TEMP}/qwen-test-logs/provisioning.log"
+            QWEN_DEVICE_MODEL="files/local-models/Qwen3-0.6B-Q4_0.gguf"
+            QWEN_EXPECTED_SIZE="$(stat -c '%s' "${RUNNER_TEMP}/qwen-model/Qwen3-0.6B-Q4_0.gguf")"
+            QWEN_DEVICE_SIZE="$(adb shell run-as ai.tesltec.app stat -c '%s' "$QWEN_DEVICE_MODEL" | tr -d '\\r')"
+            QWEN_DEVICE_SHA="$(adb shell run-as ai.tesltec.app sha256sum "$QWEN_DEVICE_MODEL" | tr -d '\\r' | cut -d' ' -f1)"
+            echo "Qwen size: expected=$QWEN_EXPECTED_SIZE device=$QWEN_DEVICE_SIZE"
+            echo "Qwen sha256: expected=da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4 device=$QWEN_DEVICE_SHA"
+            if [ "$QWEN_DEVICE_SIZE" != "$QWEN_EXPECTED_SIZE" ] || [ "$QWEN_DEVICE_SHA" != "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4" ]; then
+              echo "::error::Qwen app-private copy does not match the pinned model."
+              adb shell df /data || true
+              exit 1
+            fi
+            adb shell rm -f /data/local/tmp/tesltec-qwen.gguf
+            printf 'Qwen app-private copy size and SHA-256 verified on device.\n' >> "${RUNNER_TEMP}/qwen-test-logs/provisioning.log"
             echo "Verified Qwen bytes read from target app filesDir using run-as cat"
             adb shell run-as ai.tesltec.app ls -l files/local-models/Qwen3-0.6B-Q4_0.gguf
             ./gradlew --no-daemon :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest,ai.tesltec.app.memory.EncryptedProjectMemoryStoreInstrumentedTest,ai.tesltec.app.documents.ProjectDocumentStoreInstrumentedTest,ai.tesltec.app.documents.PdfDocumentImporterInstrumentedTest,ai.tesltec.app.documents.DocxDocumentImporterInstrumentedTest,ai.tesltec.app.documents.XlsxDocumentImporterInstrumentedTest,ai.tesltec.app.runtime.E5EmbeddingInstrumentedTest"
