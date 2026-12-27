@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+python3 .github/scripts/extract-qwen-diagnostic.py --self-test
 RESULT_ROOT="${RUNNER_TEMP}/qwen-test-results"
 LOG_ROOT="${RUNNER_TEMP}/qwen-test-logs"
 mkdir -p "$RESULT_ROOT" "$LOG_ROOT"
@@ -48,10 +49,14 @@ set -e
 adb logcat -d -v threadtime > "$LOG_ROOT/qwen-all-acceptance-tests.log" || true
 # The emulator runner may uninstall the target package after instrumentation.
 # Export the test's synthetic diagnostic through logcat instead of relying on run-as.
-grep -F 'I/TesltecEvidenceDiag' "$LOG_ROOT/qwen-all-acceptance-tests.log" \
-  > "$LOG_ROOT/qwen-evidence-format-diagnostic.txt" || true
-if [ "$result" -eq 0 ] && [ ! -s "$LOG_ROOT/qwen-evidence-format-diagnostic.txt" ]; then
-  echo "::error::Instrumentation passed but the Qwen evidence diagnostic was not exported to logcat."
+set +e
+python3 .github/scripts/extract-qwen-diagnostic.py \
+  "$LOG_ROOT/qwen-all-acceptance-tests.log" \
+  "$LOG_ROOT/qwen-evidence-format-diagnostic.txt"
+diagnostic_result=$?
+set -e
+if [ "$result" -eq 0 ] && [ "$diagnostic_result" -ne 0 ]; then
+  echo "::error::Instrumentation passed but the Qwen evidence diagnostic was empty or incomplete."
   exit 1
 fi
 mkdir -p "$RESULT_ROOT"
