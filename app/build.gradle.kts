@@ -10,6 +10,69 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+private class PermanentDownloadException(message: String) : IOException(message)
+
+private fun sha256(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(8192)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            digest.update(buffer, 0, read)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+private fun downloadWithRetry(url: URL, destination: File, modelName: String, maxAttempts: Int = 4) {
+    val attemptReasons = mutableListOf<String>()
+    var lastFailure: IOException? = null
+
+    for (attempt in 1..maxAttempts) {
+        destination.delete()
+        val connection = url.openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 30_000
+            connection.readTimeout = 90_000
+            connection.instanceFollowRedirects = true
+
+            val status = connection.responseCode
+            if (status != HttpURLConnection.HTTP_OK) {
+                val reason = "HTTP $status"
+                if (status in 400..499 && status !in setOf(408, 425, 429)) {
+                    attemptReasons += "attempt $attempt: $reason (permanent)"
+                    throw PermanentDownloadException(
+                        "Permanent $reason while downloading OCR model $modelName. Attempts: ${attemptReasons.joinToString("; ")}"
+                    )
+                }
+                throw IOException("$reason while downloading OCR model $modelName.")
+            }
+
+            connection.inputStream.use { input ->
+                destination.outputStream().use { output -> input.copyTo(output) }
+            }
+            return
+        } catch (failure: PermanentDownloadException) {
+            destination.delete()
+            throw failure
+        } catch (failure: IOException) {
+            lastFailure = failure
+            attemptReasons += "attempt $attempt: ${failure.javaClass.simpleName}: ${failure.message ?: "no message"}"
+            destination.delete()
+            if (attempt < maxAttempts) Thread.sleep(1_000L shl (attempt - 1))
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    throw IOException(
+        "Could not download OCR model $modelName after $maxAttempts attempts. Attempts: ${attemptReasons.joinToString("; ")}",
+        lastFailure
+    )
+}
+
+
 android {
     namespace = "ai.tesltec.app"
     compileSdk = 36
@@ -112,45 +175,13 @@ val prepareOcrModels = tasks.register("prepareOcrModels") {
         }
         bundledOcrModels.forEach { (name, expectedSize, expectedSha256) ->
             val destination = File(tessdataDir, name)
-            fun sha256(file: File): String =
-                MessageDigest.getInstance("SHA-256").digest(file.readBytes())
-                    .joinToString("") { "%02x".format(it) }
-
             if (!destination.exists() || destination.length() != expectedSize ||
                 runCatching { sha256(destination) }.getOrNull() != expectedSha256
             ) {
                 val temporary = File(tessdataDir, "$name.download")
                 val url = URL("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$tessdataFastRevision/$name")
-                var lastDownloadFailure: IOException? = null
-                for (attempt in 1..4) {
-                    temporary.delete()
-                    val connection = url.openConnection() as HttpURLConnection
-                    try {
-                        connection.connectTimeout = 30_000
-                        connection.readTimeout = 90_000
-                        connection.instanceFollowRedirects = true
-                        val status = connection.responseCode
-                        if (status != HttpURLConnection.HTTP_OK) {
-                            throw IOException("HTTP $status while downloading OCR model $name.")
-                        }
-                        connection.inputStream.use { input ->
-                            temporary.outputStream().use { output -> input.copyTo(output) }
-                        }
-                        lastDownloadFailure = null
-                        break
-                    } catch (failure: IOException) {
-                        lastDownloadFailure = failure
-                        temporary.delete()
-                        if (attempt < 4) {
-                            Thread.sleep(1_000L shl (attempt - 1))
-                        }
-                    } finally {
-                        connection.disconnect()
-                    }
-                }
-                lastDownloadFailure?.let {
-                    throw IOException("Could not download OCR model $name after 4 attempts.", it)
-                }
+                downloadWithRetry(url, temporary, name)
+
                 check(temporary.length() == expectedSize && sha256(temporary) == expectedSha256) {
                     "OCR model integrity check failed for $name."
                 }
