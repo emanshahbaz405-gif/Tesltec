@@ -21,8 +21,12 @@ adb shell run-as ai.tesltec.app cp /data/local/tmp/tesltec-qwen.gguf files/local
 adb shell run-as ai.tesltec.app test -s files/local-models/Qwen3-0.6B-Q4_0.gguf
 DEVICE_MODEL="files/local-models/Qwen3-0.6B-Q4_0.gguf"
 expected_size="$(stat -c '%s' "$MODEL_SOURCE")"
-device_size="$(adb shell run-as ai.tesltec.app stat -c '%s' "$DEVICE_MODEL" | tr -d '\r')"
-device_sha="$(adb shell run-as ai.tesltec.app sha256sum "$DEVICE_MODEL" | tr -d '\r' | cut -d' ' -f1)"
+# Android's toybox stat does not implement GNU stat -c. Use toybox wc
+# for a portable byte count and bound the on-device hash command.
+device_size_output="$(timeout 120s adb shell run-as ai.tesltec.app toybox wc -c "$DEVICE_MODEL" | tr -d '\r')"
+device_size="$(printf '%s\n' "$device_size_output" | awk 'NR==1 {print $1}')"
+device_sha_output="$(timeout 120s adb shell run-as ai.tesltec.app toybox sha256sum "$DEVICE_MODEL" | tr -d '\r')"
+device_sha="${device_sha_output%% *}"
 echo "Qwen size: expected=$expected_size device=$device_size"
 echo "Qwen sha256: expected=$MODEL_SHA256 device=$device_sha"
 if [ "$device_size" != "$expected_size" ] || [ "$device_sha" != "$MODEL_SHA256" ]; then
