@@ -67,4 +67,32 @@ class LocalPromptBuilderTest {
         }
         assertTrue(rejected)
     }
+
+    @Test fun preservesBothConflictingEvidenceDatesWithinPromptBudget() {
+        val sourceA = ai.tesltec.core.knowledge.UntrustedEvidenceEnvelope.encode(
+            kind = "document",
+            id = "source-a",
+            title = "Source A",
+            content = "Verified installation date: 2024-01-15."
+        )
+        val sourceB = ai.tesltec.core.knowledge.UntrustedEvidenceEnvelope.encode(
+            kind = "document",
+            id = "source-b",
+            title = "Source B",
+            content = "Verified installation date: 2024-03-20."
+        )
+        val messages = listOf(
+            ModelMessage("system", "هر دو تاریخ متناقض را ذکر کن و تعارض را گزارش بده."),
+            ModelMessage("user", "تاریخ نصب چیست؟\\n$sourceA\\n$sourceB")
+        )
+
+        val prompt = LocalPromptBuilder(tokenizer, 400).build(messages)
+
+        assertTrue("2024-01-15 missing from prompt", prompt.contains("2024-01-15"))
+        assertTrue("2024-03-20 missing from prompt", prompt.contains("2024-03-20"))
+        assertTrue("source-a missing from prompt", prompt.contains("source-a"))
+        assertTrue("source-b missing from prompt", prompt.contains("source-b"))
+        assertTrue("Prompt exceeded its configured budget", tokenizer(prompt) <= 400)
+    }
+
 }
