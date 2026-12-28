@@ -47,11 +47,11 @@ class ProjectKnowledgeContextBuilder(
 
         val documents = documentStore.listProject(projectId, 100)
         val chunker = DocumentChunker()
-        val documentChunks = documents.flatMap { document ->
-            chunker.split(document.extractedText).map { chunk ->
+        val documentChunks = documents.asSequence().flatMap { document ->
+            chunker.split(document.extractedText, MAX_DOCUMENT_CHUNKS).asSequence().map { chunk ->
                 Triple(document, chunk, "${document.id}#${chunk.index}")
             }
-        }.take(MAX_DOCUMENT_CHUNKS)
+        }.take(MAX_DOCUMENT_CHUNKS).toList()
         val rankedDocuments = ranker.rank(
             projectId,
             query,
