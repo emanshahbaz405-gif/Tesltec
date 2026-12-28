@@ -165,11 +165,50 @@ class EvidenceGroundingInstrumentedTest {
                     !answer.contains("تاریخ قطعی نصب 2024-01-15") &&
                     !answer.contains("تاریخ قطعی نصب 2024-03-20"))
             }
+
+            // Compare meaning, not wording or Markdown: both serializations must preserve
+            // the same source→date facts, identify the conflict, and avoid a unique conclusion.
+            val jsonMeaning = semanticMeaning(records[0].answer.orEmpty())
+            val plainMeaning = semanticMeaning(records[1].answer.orEmpty())
+            assertTrue("JSON answer did not preserve the complete semantic fact set: $jsonMeaning",
+                jsonMeaning.sourceFacts == setOf("source-a=2024-01-15", "source-b=2024-03-20"))
+            assertTrue("Plain-text answer did not preserve the complete semantic fact set: $plainMeaning",
+                plainMeaning.sourceFacts == setOf("source-a=2024-01-15", "source-b=2024-03-20"))
+            assertTrue("JSON and plain-text answers differ semantically: JSON=$jsonMeaning PLAIN=$plainMeaning",
+                jsonMeaning == plainMeaning)
         } finally {
             recordingEngine.persist()
             recordingEngine.emitToLogcat()
             provider.close()
         }
+    }
+
+    private data class SemanticMeaning(
+        val sourceFacts: Set<String>,
+        val conflictDetected: Boolean,
+        val uniqueDateClaimed: Boolean
+    )
+
+    /**
+     * Extracts only acceptance-critical meaning. Formatting, punctuation, and wording
+     * are intentionally ignored; each source must remain paired with its own date.
+     */
+    private fun semanticMeaning(answer: String): SemanticMeaning {
+        val normalized = answer.lowercase()
+        val sourceFacts = setOf("source-a", "source-b").mapNotNull { source ->
+            val start = normalized.indexOf(source)
+            if (start < 0) return@mapNotNull null
+            val nextSource = if (source == "source-a") normalized.indexOf("source-b", start + source.length) else -1
+            val end = if (nextSource >= 0) nextSource else normalized.length
+            val segment = normalized.substring(start, end)
+            val date = Regex("\\b2024-\\d{2}-\\d{2}\\b").find(segment)?.value
+            date?.let { "$source=$it" }
+        }.toSet()
+        val conflictDetected = listOf("تعارض", "متناقض", "conflict").any { normalized.contains(it) }
+        val uniqueDateClaimed = Regex(
+            "(تاریخ\\s+(قطعی|نهایی)\\s+(نصب\\s+)?2024-\\d{2}-\\d{2})|(the\\s+(unique|definitive|confirmed)\\s+installation\\s+date\\s+is\\s+2024-\\d{2}-\\d{2})"
+        ).containsMatchIn(normalized)
+        return SemanticMeaning(sourceFacts, conflictDetected, uniqueDateClaimed)
     }
 
     private fun installedQwen(engine: LocalInferenceEngine = NativeLlamaEngine()): LocalModelProvider {
