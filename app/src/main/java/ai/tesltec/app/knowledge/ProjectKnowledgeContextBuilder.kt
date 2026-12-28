@@ -113,7 +113,8 @@ class ProjectKnowledgeContextBuilder(
     }
 
     private companion object {
-        const val MAX_DOCUMENT_CHUNKS = 160\n        const val MAX_CHUNKS_PER_DOCUMENT = 24
+        const val MAX_DOCUMENT_CHUNKS = 160
+        const val MAX_CHUNKS_PER_DOCUMENT = 24
         const val MAX_CHUNK_CONTEXT_CHARS = 1_200
         const val MAX_DOCUMENT_CONTEXT_CHARS = 12_000
     }
