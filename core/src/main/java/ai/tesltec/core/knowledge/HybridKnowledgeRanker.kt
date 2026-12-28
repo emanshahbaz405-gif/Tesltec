@@ -95,9 +95,9 @@ class HybridKnowledgeRanker(
             val priorityBoost = (5 - candidate.priority) * 0.012
             val ownershipBoost = if (assistantId != null && candidate.assistantId == assistantId) 0.025 else 0.0
             val combined = (base + priorityBoost + ownershipBoost).coerceAtMost(1.0)
-            RankedKnowledge(candidate, lexical[index], semanticScore, combined) to rawCosine
-        }.filter { (item, rawCosine) ->
-            item.combinedScore > 0.0 &&
+            Triple(RankedKnowledge(candidate, lexical[index], semanticScore, combined), rawCosine, base)
+        }.filter { (item, rawCosine, baseEvidence) ->
+            baseEvidence > 0.0 &&
                 (rawCosine == null || rawCosine >= minimumSemanticCosine ||
                     item.lexicalScore >= minimumLexicalOverride)
         }.map { it.first }
