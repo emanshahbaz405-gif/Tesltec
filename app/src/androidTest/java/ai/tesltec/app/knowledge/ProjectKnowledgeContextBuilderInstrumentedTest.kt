@@ -13,7 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.security.MessageDigest\nimport kotlinx.coroutines.runBlocking
+import java.security.MessageDigest
+import kotlinx.coroutines.runBlocking
 
 @RunWith(AndroidJUnit4::class)
 class ProjectKnowledgeContextBuilderInstrumentedTest {
