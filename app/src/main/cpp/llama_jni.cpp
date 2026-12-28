@@ -9,6 +9,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include "utf_convert.h"
 #define LOG_TAG "TesltecLlama"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 struct EngineHandle {
@@ -24,9 +25,15 @@ static void throwState(JNIEnv *env,const char *message) {
 }
 static std::string fromJString(JNIEnv *env,jstring value) {
   if(!value) return {};
-  const char *chars=env->GetStringUTFChars(value,nullptr);
+  const jsize length=env->GetStringLength(value);
+  const jchar *chars=env->GetStringChars(value,nullptr);
   if(!chars) return {};
-  std::string out(chars); env->ReleaseStringUTFChars(value,chars); return out;
+  std::string out=utf16ToUtf8(reinterpret_cast<const char16_t *>(chars),static_cast<size_t>(length));
+  env->ReleaseStringChars(value,chars); return out;
+}
+static jstring toJString(JNIEnv *env,const std::string &value) {
+  const std::u16string wide=utf8ToUtf16(value);
+  return env->NewString(reinterpret_cast<const jchar *>(wide.data()),static_cast<jsize>(wide.size()));
 }
 extern "C" JNIEXPORT jlong JNICALL
 Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeLoad(JNIEnv *env,jobject,jstring path,jint nctx,jint threads) {
@@ -93,7 +100,7 @@ Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeGenerate(JNIEnv *env,jobject
   }
   if(h->cancelled.load()) { LOGE("generation cancelled"); throwState(env,"تولید پاسخ لغو شد."); return nullptr; }
   if(output.empty()) { LOGE("generation returned empty output"); throwState(env,"مدل محلی پاسخ متنی تولید نکرد."); return nullptr; }
-  return env->NewStringUTF(output.c_str());
+  return toJString(env,output);
 }
 extern "C" JNIEXPORT void JNICALL
 Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeResetCancel(JNIEnv *,jobject,jlong raw) {

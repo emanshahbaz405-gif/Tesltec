@@ -65,7 +65,7 @@ class LocalModelProvider(
 
             try {
                 currentCoroutineContext().ensureActive()
-                val result = engine.generate(prompt, maxOutputTokens)
+                val result = engine.generate(prompt, maxOutputTokens).replace(THINK_BLOCK, "")
                 require(result.isNotBlank()) { "مدل محلی پاسخ خالی تولید کرد." }
                 ModelMessage("assistant", result)
             } catch (cancelled: CancellationException) {
@@ -84,5 +84,6 @@ class LocalModelProvider(
         const val DEFAULT_MAX_OUTPUT_TOKENS = 512
         const val CONTEXT_SAFETY_TOKENS = 32
         const val THREADS = 4
+        val THINK_BLOCK = Regex("^\\s*<think>[\\s\\S]*?</think>\\s*")
     }
 }

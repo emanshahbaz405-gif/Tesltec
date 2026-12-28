@@ -34,6 +34,13 @@ class LocalModelProviderTest {
         assertEquals(4, engine.loadThreads)
     }
 
+    @Test fun stripsLeadingThinkBlock() = runBlocking {
+        val model = File(temporary.root, "fixture.gguf").apply { writeText("fixture") }
+        val engine = FakeEngine(response = "<think>\n\n</think>\n\nپاسخ")
+        val answer = LocalModelProvider(model, engine).complete(listOf(ModelMessage("user", "سلام")))
+        assertEquals("پاسخ", answer.content)
+    }
+
     @Test fun coroutineCancellationReachesNativeEngine() = runBlocking {
         val model = File(temporary.root, "fixture.gguf").apply { writeText("fixture") }
         val engine = FakeEngine(blockGeneration = true)
@@ -45,7 +52,10 @@ class LocalModelProviderTest {
         assertTrue("Engine cancellation flag was not set", engine.cancelled)
     }
 
-    private class FakeEngine(private val blockGeneration: Boolean = false) : LocalInferenceEngine {
+    private class FakeEngine(
+        private val blockGeneration: Boolean = false,
+        private val response: String = "local response"
+    ) : LocalInferenceEngine {
         val loadCount = AtomicInteger()
         val generateCount = AtomicInteger()
         @Volatile var loadThreads = 0
@@ -68,7 +78,7 @@ class LocalModelProviderTest {
             this.maxTokens = minOf(this.maxTokens, maxTokens)
             generationStarted.countDown()
             if (blockGeneration) releaseGeneration.await(10, TimeUnit.SECONDS)
-            return "local response"
+            return response
         }
         override fun resetCancellation() { cancelled = false }
         override fun cancel() { cancelled = true; cancelCalled.countDown(); releaseGeneration.countDown() }
