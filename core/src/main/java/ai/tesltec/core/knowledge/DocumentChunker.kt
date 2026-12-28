@@ -18,11 +18,11 @@ class DocumentChunker(
         require(overlapChars in 0 until maxChars)
     }
 
-    fun split(text: String): List<DocumentChunk> {
+    fun split(text: String, maxChunks: Int = 1_000): List<DocumentChunk> {\n        require(maxChunks in 1..10_000)
         if (text.isBlank()) return emptyList()
         val chunks = mutableListOf<DocumentChunk>()
         var start = 0
-        while (start < text.length) {
+        while (start < text.length && chunks.size < maxChunks) {
             var end = minOf(start + maxChars, text.length)
             if (end < text.length) {
                 val floor = start + (maxChars * 2 / 3)
