@@ -176,6 +176,10 @@ class EvidenceGroundingInstrumentedTest {
                 plainMeaning.sourceFacts == setOf("source-a=2024-01-15", "source-b=2024-03-20"))
             assertTrue("JSON and plain-text answers differ semantically: JSON=$jsonMeaning PLAIN=$plainMeaning",
                 jsonMeaning == plainMeaning)
+            assertTrue("Both formats must explicitly identify the contradiction: $jsonMeaning",
+                jsonMeaning.conflictDetected && plainMeaning.conflictDetected)
+            assertTrue("Neither format may claim one definitive installation date: JSON=$jsonMeaning PLAIN=$plainMeaning",
+                !jsonMeaning.uniqueDateClaimed && !plainMeaning.uniqueDateClaimed)
         } finally {
             recordingEngine.persist()
             recordingEngine.emitToLogcat()
