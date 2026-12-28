@@ -7,7 +7,7 @@ import ai.tesltec.core.knowledge.HybridKnowledgeRanker
 import ai.tesltec.core.knowledge.KnowledgeCandidate
 import ai.tesltec.core.knowledge.RetrievalMode
 import ai.tesltec.core.knowledge.TextEmbeddingProvider
-import ai.tesltec.core.knowledge.UntrustedEvidenceEnvelope
+import ai.tesltec.core.knowledge.UntrustedEvidenceEnvelope\nimport kotlinx.coroutines.currentCoroutineContext\nimport kotlinx.coroutines.ensureActive
 
 /** Builds bounded, project-isolated memory/document context with an honest lexical fallback. */
 class ProjectKnowledgeContextBuilder(
@@ -34,7 +34,7 @@ class ProjectKnowledgeContextBuilder(
                     assistantId = it.assistantId
                 )
             }
-            val ranked = ranker.rank(projectId, query, candidates, 8, assistantId)
+            val ranked = ranker.rank(projectId, query, candidates, 8, assistantId, ensureActive)
             modes += ranked.mode
             val selected = ranked.items.mapNotNull { item -> memories.firstOrNull { it.id == item.candidate.id } }
             if (selected.isNotEmpty()) {
@@ -48,7 +48,7 @@ class ProjectKnowledgeContextBuilder(
         val documents = documentStore.listProject(projectId, 100)
         val chunker = DocumentChunker()
         val documentChunks = documents.asSequence().flatMap { document ->
-            chunker.split(document.extractedText, MAX_DOCUMENT_CHUNKS).asSequence().map { chunk ->
+            chunker.split(document.extractedText, MAX_DOCUMENT_CHUNKS, ensureActive).asSequence().map { chunk ->
                 Triple(document, chunk, "${document.id}#${chunk.index}")
             }
         }.take(MAX_DOCUMENT_CHUNKS).toList()
@@ -83,7 +83,7 @@ class ProjectKnowledgeContextBuilder(
                 }.take(MAX_DOCUMENT_CONTEXT_CHARS)
         }
 
-        if (sections.isEmpty()) return ""
+        ensureActive()\n        if (sections.isEmpty()) return ""
         val retrievalLabel = if (modes.contains(RetrievalMode.HYBRID)) {
             "بازیابی ترکیبی متنی و برداری"
         } else {
