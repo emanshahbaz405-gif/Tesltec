@@ -178,7 +178,7 @@ class EvidenceGroundingInstrumentedTest {
         check(repository.isModelInstalled()) {
             "CI/device acceptance requires the pinned, SHA-256-verified Qwen model in app-private storage."
         }
-        return LocalModelProvider(repository.modelFile, engine)
+        return LocalModelProvider(repository.modelFile, engine, maxOutputTokens = 96)
     }
 
     private data class PromptRecord(
