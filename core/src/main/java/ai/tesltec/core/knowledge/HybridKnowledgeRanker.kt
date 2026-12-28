@@ -46,6 +46,7 @@ class HybridKnowledgeRanker(
         candidates: List<KnowledgeCandidate>,
         limit: Int = 5,
         assistantId: String? = null,
+        checkCancelled: () -> Unit = {},
     ): KnowledgeRetrievalResult {
         require(projectId.matches(Regex("[A-Za-z0-9_-]{1,80}")))
         require(limit in 1..50)
@@ -73,16 +74,28 @@ class HybridKnowledgeRanker(
         val maxLexical = lexicalRaw.maxOrNull()?.takeIf { it > 0.0 } ?: 1.0
         val lexical = lexicalRaw.map { it / maxLexical }
 
-        val vectors = runCatching {
-            val provider = embeddingProvider ?: return@runCatching null
-            provider.embed(listOf("query: $query") + scoped.map { "passage: " + it.title + "\n" + it.text })
-                .takeIf { values ->
+        val vectors = try {
+            val provider = embeddingProvider
+            if (provider == null) null else {
+                val inputs = listOf("query: $query") +
+                    scoped.map { "passage: " + it.title + "\n" + it.text }
+                val encoded = mutableListOf<FloatArray>()
+                inputs.chunked(EMBEDDING_BATCH_SIZE).forEach { batch ->
+                    checkCancelled()
+                    encoded += provider.embed(batch)
+                }
+                checkCancelled()
+                encoded.takeIf { values ->
                     values.size == scoped.size + 1 && values.isNotEmpty() &&
                         values.all { vector -> vector.isNotEmpty() && vector.all { value -> value.isFinite() } } &&
                         values.map { vector -> vector.size }.distinct().size == 1
                 }
-        }.getOrNull()
-
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
         val semanticCosines = vectors?.let { values ->
             values.drop(1).map { cosine(values.first(), it).coerceIn(-1.0, 1.0) }
         }
@@ -132,6 +145,7 @@ class HybridKnowledgeRanker(
             .toList()
 
     private companion object {
+        const val EMBEDDING_BATCH_SIZE = 16
         val STOP_WORDS = setOf(
             "the", "and", "for", "with", "that", "this", "from", "into", "are", "was",
             "برای", "است", "این", "آن", "از", "به", "در", "با", "که", "را", "های"
