@@ -116,6 +116,14 @@ class HybridKnowledgeRankerTest {
         assertEquals("shaft", en.items.first().candidate.id)
     }
 
+    @Test fun priorityBoostNeverAdmitsLexicallyUnrelatedFallbackCandidates() {
+        val unrelated = listOf(
+            KnowledgeCandidate("noise", "ilianalift", "رنگ کابین", "تزئینات و نورپردازی", priority = 1)
+        )
+        val result = HybridKnowledgeRanker().rank("ilianalift", "محاسبه توان موتور", unrelated)
+        assertTrue(result.items.isEmpty())
+    }
+
     @Test fun blankQueryReturnsNoResults() {
         val result = HybridKnowledgeRanker().rank("ilianalift", "  ", candidates)
         assertTrue(result.items.isEmpty())
