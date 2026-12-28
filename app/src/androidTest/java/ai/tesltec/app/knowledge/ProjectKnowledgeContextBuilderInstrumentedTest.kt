@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.security.MessageDigest
+import java.security.MessageDigest\nimport kotlinx.coroutines.runBlocking
 
 @RunWith(AndroidJUnit4::class)
 class ProjectKnowledgeContextBuilderInstrumentedTest {
@@ -43,7 +43,7 @@ class ProjectKnowledgeContextBuilderInstrumentedTest {
         ).id
     }
 
-    @Test fun hybridContextKeepsProjectAndAssistantBoundariesAndTraceableDocumentChunks() {
+    @Test fun hybridContextKeepsProjectAndAssistantBoundariesAndTraceableDocumentChunks() = runBlocking {
         memories.save(MemoryRecord(
             "engineering_note", "project_alpha", "design",
             "توان موتور کششی و گشتاور فلکه باید با بار نامی بررسی شود.",
@@ -94,7 +94,7 @@ class ProjectKnowledgeContextBuilderInstrumentedTest {
         assertTrue(result.length <= 25_000)
     }
 
-    @Test fun absentEmbeddingProviderIsReportedAsLexicalFallback() {
+    @Test fun absentEmbeddingProviderIsReportedAsLexicalFallback() = runBlocking {
         saveDocument("project_alpha", "notes.txt", "محاسبه توان موتور آسانسور")
         val builder = ProjectKnowledgeContextBuilder(memories, documents, null)
         val result = builder.build("project_alpha", "engineering", "توان موتور", false)
