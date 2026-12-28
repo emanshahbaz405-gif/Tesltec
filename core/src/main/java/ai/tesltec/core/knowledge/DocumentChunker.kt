@@ -39,7 +39,7 @@ class DocumentChunker(
                     text.lastIndexOf('،', end - 1).takeIf { it >= floor }?.plus(1),
                     text.lastIndexOf('.', end - 1).takeIf { it >= floor }?.plus(1),
                 ).filterNotNull().maxOrNull()
-                if (boundary != null && boundary > start) end = boundary
+                if (boundary != null && boundary > start) end = boundary.coerceAtMost(end)
             }
             if (end <= start) end = minOf(start + maxChars, text.length)
             val chunkText = text.substring(start, end).trim()
