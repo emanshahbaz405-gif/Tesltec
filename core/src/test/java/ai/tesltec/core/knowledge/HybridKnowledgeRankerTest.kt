@@ -94,6 +94,28 @@ class HybridKnowledgeRankerTest {
         assertTrue(result.items.any { it.candidate.id == "elevator" })
     }
 
+    @Test fun memoryPriorityAndExactAssistantOwnershipInfluenceRankingWithoutCrossOwnerLeakage() {
+        val notes = listOf(
+            KnowledgeCandidate("shared", "ilianalift", "motor", "motor torque design", priority = 5),
+            KnowledgeCandidate("urgent", "ilianalift", "motor", "motor torque design", priority = 1, assistantId = "engineering"),
+            KnowledgeCandidate("other-owner", "ilianalift", "motor", "motor torque design", priority = 1, assistantId = "sales")
+        )
+        val result = HybridKnowledgeRanker().rank("ilianalift", "motor torque", notes, assistantId = "engineering")
+        assertEquals(listOf("urgent", "shared"), result.items.map { it.candidate.id })
+        assertTrue(result.items.none { it.candidate.assistantId == "sales" })
+    }
+
+    @Test fun persianAndEnglishQueriesKeepRelevantCandidatesAheadOfTopicNoise() {
+        val bilingual = listOf(
+            KnowledgeCandidate("shaft", "ilianalift", "محاسبه شفت", "shaft torque and bending calculation"),
+            KnowledgeCandidate("decor", "ilianalift", "تزئینات کابین", "cabin color and interior decoration")
+        )
+        val fa = HybridKnowledgeRanker().rank("ilianalift", "محاسبه گشتاور شفت", bilingual)
+        val en = HybridKnowledgeRanker().rank("ilianalift", "shaft torque calculation", bilingual)
+        assertEquals("shaft", fa.items.first().candidate.id)
+        assertEquals("shaft", en.items.first().candidate.id)
+    }
+
     @Test fun blankQueryReturnsNoResults() {
         val result = HybridKnowledgeRanker().rank("ilianalift", "  ", candidates)
         assertTrue(result.items.isEmpty())
