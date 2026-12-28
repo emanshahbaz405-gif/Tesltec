@@ -120,14 +120,15 @@ fun McpServerManager(
                                             id = registryId,
                                             title = "${server.name}: ${name}".take(120),
                                             risk = if (readOnly) RiskLevel.READ_ONLY else RiskLevel.REVERSIBLE_WRITE,
-                                            requiresUserApproval = !readOnly,
+                                            // readOnlyHint is supplied by the remote server and is not a security boundary.
+                                            requiresUserApproval = true,
                                             description = item.optString("description").take(1000).ifBlank { null },
                                             inputSchemaJson = item.optJSONObject("inputSchema")?.toString()?.take(6000) ?: "{}"
                                         )
                                         discoveredIds += registryId
                                         registry.registerOrReplace(DiscoveredMcpTool(descriptor, name, client))
                                         val description = item.optString("description").take(240)
-                                        names += "${name} · " + (if (readOnly) "فقط‌خواندنی" else "نیازمند تأیید") +
+                                        names += "${name} · " + (if (readOnly) "فقط‌خواندنی (اعلام سرور) · نیازمند تأیید" else "نیازمند تأیید") +
                                             if (description.isNotBlank()) " · $description" else ""
                                     }
                                     registry.list()

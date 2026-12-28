@@ -28,7 +28,8 @@ class DocumentChunkerTest {
         val chunks = DocumentChunker(maxChars = 300, overlapChars = 30)
             .split("important section ".repeat(20_000), maxChunks = 7)
         assertEquals(7, chunks.size)
-        assertTrue(chunks.last().endOffset < "important section ".repeat(20_000).length)
+        assertEquals("important section ".repeat(20_000).length, chunks.last().endOffset)
+        assertTrue(chunks.last().startOffset > chunks[5].startOffset)
     }
 
     @Test fun preservesShortDocumentsAndReturnsEmptyForBlankInput() {

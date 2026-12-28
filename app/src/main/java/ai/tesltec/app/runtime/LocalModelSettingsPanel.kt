@@ -10,6 +10,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -22,10 +23,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun LocalModelSettingsPanel(
     repository: LocalModelRepository,
+    enabled: Boolean = true,
     onModelReady: () -> Unit,
     onModelRemoved: () -> Unit = {}
 ) {
@@ -34,8 +37,15 @@ fun LocalModelSettingsPanel(
     val downloading = remember { mutableStateOf(false) }
     val testing = remember { mutableStateOf(false) }
     val downloadJob = remember { mutableStateOf<Job?>(null) }
-    val installed = remember { mutableStateOf(repository.isModelInstalled()) }
-    val message = remember { mutableStateOf(if (installed.value) "مدل دریافت و SHA-256 آن تأیید شده است." else "مدل محلی هنوز دریافت نشده است.") }
+    val installed = remember { mutableStateOf(false) }
+    val checking = remember { mutableStateOf(true) }
+    val message = remember { mutableStateOf("در حال بررسی فایل مدل…") }
+    // isModelInstalled verifies the large model file and its SHA-256; keep it off the UI thread.
+    LaunchedEffect(repository) {
+        installed.value = withContext(Dispatchers.IO) { repository.isModelInstalled() }
+        message.value = if (installed.value) "مدل دریافت و SHA-256 آن تأیید شده است." else "مدل محلی هنوز دریافت نشده است."
+        checking.value = false
+    }
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("موتور زبانی مستقل Qwen3 • ARM64", color = Color(0xFF42D6E8))
@@ -43,7 +53,7 @@ fun LocalModelSettingsPanel(
             if (downloading.value) LinearProgressIndicator(progress = { progress.value }, modifier = Modifier.fillMaxWidth())
             Text(message.value, color = Color(0xFF9FB3C2), fontSize = 11.sp)
             Button(
-                enabled = !downloading.value && !testing.value,
+                enabled = enabled && !checking.value && !downloading.value && !testing.value,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     downloading.value = true
@@ -65,7 +75,7 @@ fun LocalModelSettingsPanel(
              ) { Text("دریافت و اعتبارسنجی مدل زبانی Qwen") }
             if (installed.value) {
                 Button(
-                    enabled = !downloading.value && !testing.value,
+                    enabled = enabled && !checking.value && !downloading.value && !testing.value,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         testing.value = true
@@ -102,7 +112,7 @@ fun LocalModelSettingsPanel(
             }
             if (installed.value) {
                 Button(
-                    enabled = !downloading.value && !testing.value,
+                    enabled = enabled && !checking.value && !downloading.value && !testing.value,
                     onClick = {
                         if (repository.deleteModel()) {
                             installed.value = false

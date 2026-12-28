@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -527,6 +528,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                 }
                 LocalModelSettingsPanel(
                     repository = localModelRepository,
+                    enabled = !busy.value,
                     onModelReady = {
                         localModelProvider.value?.close()
                         localModelProvider.value = null
@@ -1231,7 +1233,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                     }
                 }
 
-                LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(history, key = { it.id }) { item ->
                             Card(
                                 modifier = Modifier.fillMaxWidth().clickable {
@@ -1251,7 +1253,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                         if (history.isEmpty()) item { Text("هنوز گفتگویی ثبت نشده است.", color = Color.Gray) }
                     }
                 } else {
-                    LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(messages, key = { it.id }) { message ->
                             Card(
                                 colors = CardDefaults.cardColors(
@@ -1304,11 +1306,6 @@ private fun TesltecApp(activity: ComponentActivity) {
                         onClick = {
                             val text = draft.value.trim()
                             if (text.isEmpty() || busy.value) return@Button
-                            if (localModelEnabled.value && !localModelRepository.isModelInstalled()) {
-                                setProviderStatus("ابتدا مدل محلی را در تنظیمات دریافت و اعتبارسنجی کن.", ProviderConnectionState.ERROR)
-                                showSettings.value = true
-                                return@Button
-                            }
                             if (!localModelEnabled.value && !vault.hasKey(provider.value.name.lowercase())) {
                                 setProviderStatus("ابتدا کلید API این ارائه‌دهنده را ذخیره کن.")
                                 showSettings.value = true
@@ -1325,6 +1322,9 @@ private fun TesltecApp(activity: ComponentActivity) {
                                 var activeRunStepId: String? = null
                                 var executionRunId: String? = null
                                 try {
+                                    check(!localModelEnabled.value || withContext(Dispatchers.IO) { localModelRepository.isModelInstalled() }) {
+                                        "ابتدا مدل محلی را در تنظیمات دریافت و اعتبارسنجی کن."
+                                    }
                                     val activeConversationId = currentConversation.value
                                         ?: conversations.createConversation(text.take(70), assistantId.value, activeProjectId.value)
                                             .also { currentConversation.value = it }

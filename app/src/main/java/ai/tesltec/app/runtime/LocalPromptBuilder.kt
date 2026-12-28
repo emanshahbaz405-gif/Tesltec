@@ -13,7 +13,8 @@ internal class LocalPromptBuilder(
         require(messages.isNotEmpty())
         val retained = messages.map { message ->
             val role = if (message.role == "system" || message.role == "assistant") message.role else "user"
-            ModelMessage(role, message.content)
+            // Conversation and tool output are untrusted data; do not let them emit Qwen control tokens.
+            ModelMessage(role, message.content.replace("<|", "<\u200B|"))
         }.toMutableList()
 
         fun render(): String = buildString {
@@ -44,7 +45,30 @@ internal class LocalPromptBuilder(
         // If still too large, shorten the latest request before touching system instructions.
         if (!fits()) {
             val latestUser = retained.indexOfLast { it.role == "user" }
-            if (latestUser >= 0) shrinkMessageToFit(retained, latestUser, ::render, ::fits)
+            if (latestUser >= 0) {
+                val request = retained[latestUser]
+                val reserved = minOf(request.content.length, RESERVED_REQUEST_CHARS)
+                shrinkMessageToFit(retained, latestUser, ::render, ::fits)
+                // Large retrieved context must not erase the user's actual question.
+                if (!fits() || retained[latestUser].content.length < reserved) {
+                    val systems = retained.indices.filter { retained[it].role == "system" }
+                    val originals = systems.map { retained[it] }
+                    retained[latestUser] = request.copy(content = request.content.take(reserved))
+                    systems.forEach { index ->
+                        if (!fits()) shrinkMessageToFit(retained, index, ::render, ::fits)
+                    }
+                    if (fits()) {
+                        val shortened = retained[latestUser]
+                        retained[latestUser] = request
+                        if (!fits()) shrinkMessageToFit(retained, latestUser, ::render, ::fits)
+                        if (!fits()) retained[latestUser] = shortened
+                    } else {
+                        systems.forEachIndexed { i, index -> retained[index] = originals[i] }
+                        retained[latestUser] = request
+                        shrinkMessageToFit(retained, latestUser, ::render, ::fits)
+                    }
+                }
+            }
         }
 
         // Only shorten system text if the system instructions themselves exceed the budget.
@@ -56,6 +80,10 @@ internal class LocalPromptBuilder(
 
         check(fits()) { "دستورها و درخواست فعلی حتی پس از محدودسازی در پنجرهٔ مدل جا نمی‌شوند." }
         return render()
+    }
+
+    private companion object {
+        const val RESERVED_REQUEST_CHARS = 600
     }
 
     private fun shrinkMessageToFit(

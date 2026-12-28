@@ -45,16 +45,14 @@ class LocalModelProvider(
     override suspend fun complete(messages: List<ModelMessage>): ModelMessage {
         require(messages.isNotEmpty())
         ensureLoaded()
-        val prompt = LocalPromptBuilder(
-            countTokens = engine::countTokens,
-            maxInputTokens = CONTEXT_SIZE - maxOutputTokens - CONTEXT_SAFETY_TOKENS
-        ).build(messages)
-        engine.resetCancellation()
-
-        // Keep the blocking JNI call in the caller's structured coroutine.
-        // The IO context's Job is cancelled with the caller; its on-cancelling
-        // handler signals llama.cpp directly, without a detached worker Job.
+        // Keep prompt tokenization and JNI inference on the IO dispatcher.
+        // Cancellation remains structured and signals llama.cpp directly.
         return withContext(Dispatchers.IO) {
+            val prompt = LocalPromptBuilder(
+                countTokens = engine::countTokens,
+                maxInputTokens = CONTEXT_SIZE - maxOutputTokens - CONTEXT_SAFETY_TOKENS
+            ).build(messages)
+            engine.resetCancellation()
             val generationJob = currentCoroutineContext()[Job]
             val cancellationHandle = generationJob?.invokeOnCompletion(
                 onCancelling = true,
