@@ -56,7 +56,7 @@ class ProjectKnowledgeContextBuilder(
         val documents = documentStore.listProject(projectId, 100)
         val chunker = DocumentChunker()
         val documentChunks = documents.asSequence().flatMap { document ->
-            chunker.split(document.extractedText, MAX_DOCUMENT_CHUNKS, ensureActive).asSequence().map { chunk ->
+            chunker.split(document.extractedText, MAX_CHUNKS_PER_DOCUMENT, ensureActive).asSequence().map { chunk ->
                 Triple(document, chunk, "${document.id}#${chunk.index}")
             }
         }.take(MAX_DOCUMENT_CHUNKS).toList()
@@ -113,7 +113,7 @@ class ProjectKnowledgeContextBuilder(
     }
 
     private companion object {
-        const val MAX_DOCUMENT_CHUNKS = 160
+        const val MAX_DOCUMENT_CHUNKS = 160\n        const val MAX_CHUNKS_PER_DOCUMENT = 24
         const val MAX_CHUNK_CONTEXT_CHARS = 1_200
         const val MAX_DOCUMENT_CONTEXT_CHARS = 12_000
     }
