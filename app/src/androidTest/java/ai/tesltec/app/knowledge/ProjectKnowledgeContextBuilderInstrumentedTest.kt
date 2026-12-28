@@ -57,7 +57,7 @@ class ProjectKnowledgeContextBuilderInstrumentedTest {
         ))
         memories.save(MemoryRecord(
             "shared_note", "project_alpha", "standard",
-            "ظرفیت نامی آسانسور بر اساس جرم بار محاسبه می‌شود.",
+            "ظرفیت نامی و توان موتور آسانسور بر اساس جرم بار و گشتاور محاسبه می‌شود.",
             priority = 3
         ))
         memories.save(MemoryRecord(
@@ -101,5 +101,22 @@ class ProjectKnowledgeContextBuilderInstrumentedTest {
         val result = builder.build("project_alpha", "engineering", "توان موتور", false)
         assertTrue(result.contains("بازیابی واژگانی"))
         assertFalse(result.contains("بازیابی ترکیبی متنی و برداری"))
+        val unsupported = builder.build("project_alpha", "engineering", "موضوع کاملاً نامرتبط", false)
+        assertTrue(unsupported.isEmpty())
+    }
+
+    @Test fun conflictingDocumentsRemainSeparatelyTraceable() = runBlocking {
+        val firstId = saveDocument("project_alpha", "spec-a.txt", "Rated load: 630 kg")
+        val secondId = saveDocument("project_alpha", "spec-b.txt", "Rated load: 800 kg")
+        val embeddings = TextEmbeddingProvider { inputs ->
+            inputs.map { floatArrayOf(1f, 0f) }
+        }
+        val builder = ProjectKnowledgeContextBuilder(memories, documents, embeddings)
+        val result = builder.build("project_alpha", "engineering", "rated load", false)
+        assertTrue(result.contains(firstId))
+        assertTrue(result.contains(secondId))
+        assertTrue(result.contains("630 kg"))
+        assertTrue(result.contains("800 kg"))
+        assertTrue(result.contains("chars="))
     }
 }
