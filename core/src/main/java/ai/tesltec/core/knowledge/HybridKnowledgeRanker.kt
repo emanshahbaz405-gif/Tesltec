@@ -10,6 +10,10 @@ data class KnowledgeCandidate(
     val projectId: String,
     val title: String,
     val text: String,
+    /** Memory priority uses 1 as highest and 5 as lowest; documents keep neutral priority 3. */
+    val priority: Int = 3,
+    /** Null denotes a project-shared record; non-null denotes a specialist-owned record. */
+    val assistantId: String? = null,
 )
 
 enum class RetrievalMode { HYBRID, LEXICAL_FALLBACK }
@@ -41,12 +45,17 @@ class HybridKnowledgeRanker(
         query: String,
         candidates: List<KnowledgeCandidate>,
         limit: Int = 5,
+        assistantId: String? = null,
     ): KnowledgeRetrievalResult {
         require(projectId.matches(Regex("[A-Za-z0-9_-]{1,80}")))
         require(limit in 1..50)
         require(minimumSemanticCosine in -1.0..1.0)
         require(minimumLexicalOverride in 0.0..1.0)
-        val scoped = candidates.filter { it.projectId == projectId && it.text.isNotBlank() }
+        assistantId?.let { require(it.matches(Regex("[A-Za-z0-9_.-]{1,80}"))) }
+        val scoped = candidates.filter {
+            it.projectId == projectId && it.text.isNotBlank() &&
+                it.priority in 1..5 && (it.assistantId == null || it.assistantId == assistantId)
+        }
         if (query.isBlank() || scoped.isEmpty()) {
             return KnowledgeRetrievalResult(RetrievalMode.LEXICAL_FALLBACK, emptyList())
         }
@@ -55,12 +64,11 @@ class HybridKnowledgeRanker(
         val lexicalRaw = scoped.map { candidate ->
             val titleTokens = tokenize(candidate.title)
             val bodyTokens = tokenize(candidate.text)
-            val score = queryTokens.sumOf { token ->
+            queryTokens.sumOf { token ->
                 val titleBoost = if (token in titleTokens) 3.0 else 0.0
                 val frequency = bodyTokens.count { it == token }.coerceAtMost(5)
                 titleBoost + frequency.toDouble()
             }
-            score
         }
         val maxLexical = lexicalRaw.maxOrNull()?.takeIf { it > 0.0 } ?: 1.0
         val lexical = lexicalRaw.map { it / maxLexical }
@@ -68,10 +76,10 @@ class HybridKnowledgeRanker(
         val vectors = runCatching {
             val provider = embeddingProvider ?: return@runCatching null
             provider.embed(listOf("query: $query") + scoped.map { "passage: " + it.title + "\n" + it.text })
-                .takeIf { vectors ->
-                    vectors.size == scoped.size + 1 && vectors.isNotEmpty() &&
-                        vectors.all { vector -> vector.isNotEmpty() && vector.all { value -> value.isFinite() } } &&
-                        vectors.map { vector -> vector.size }.distinct().size == 1
+                .takeIf { values ->
+                    values.size == scoped.size + 1 && values.isNotEmpty() &&
+                        values.all { vector -> vector.isNotEmpty() && vector.all { value -> value.isFinite() } } &&
+                        values.map { vector -> vector.size }.distinct().size == 1
                 }
         }.getOrNull()
 
@@ -81,13 +89,17 @@ class HybridKnowledgeRanker(
         val ranked = scoped.mapIndexed { index, candidate ->
             val rawCosine = semanticCosines?.get(index)
             val semanticScore = rawCosine?.let { (it + 1.0) / 2.0 }
-            val combined = if (semanticScore == null) lexical[index]
+            val base = if (semanticScore == null) lexical[index]
                 else 0.35 * lexical[index] + 0.65 * semanticScore
+            // Small, bounded metadata boosts never override strong relevance evidence.
+            val priorityBoost = (5 - candidate.priority) * 0.012
+            val ownershipBoost = if (assistantId != null && candidate.assistantId == assistantId) 0.025 else 0.0
+            val combined = (base + priorityBoost + ownershipBoost).coerceAtMost(1.0)
             RankedKnowledge(candidate, lexical[index], semanticScore, combined) to rawCosine
-        }.filter { (rankedItem, rawCosine) ->
-            rankedItem.combinedScore > 0.0 &&
+        }.filter { (item, rawCosine) ->
+            item.combinedScore > 0.0 &&
                 (rawCosine == null || rawCosine >= minimumSemanticCosine ||
-                    rankedItem.lexicalScore >= minimumLexicalOverride)
+                    item.lexicalScore >= minimumLexicalOverride)
         }.map { it.first }
             .sortedWith(compareByDescending<RankedKnowledge> { it.combinedScore }
                 .thenByDescending { it.candidate.id })
