@@ -202,7 +202,11 @@ class EvidenceGroundingInstrumentedTest {
         val sourceFacts = setOf("source-a", "source-b").mapNotNull { source ->
             val start = normalized.indexOf(source)
             if (start < 0) return@mapNotNull null
-            val nextSource = if (source == "source-a") normalized.indexOf("source-b", start + source.length) else -1
+            val nextSource = listOf("source-a", "source-b")
+                .filter { it != source }
+                .map { normalized.indexOf(it, start + source.length) }
+                .filter { it >= 0 }
+                .minOrNull() ?: -1
             val end = if (nextSource >= 0) nextSource else normalized.length
             val segment = normalized.substring(start, end)
             val date = Regex("\\b2024-\\d{2}-\\d{2}\\b").find(segment)?.value
