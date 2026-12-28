@@ -28,7 +28,7 @@ class LocalModelInferenceInstrumentedTest {
         // CI emulator is CPU-constrained. Keep this smoke test to the two required
         // language assertions and cap generation; long-context stress belongs in
         // a separate physical-device/performance test.
-        val provider = LocalModelProvider(repository.modelFile, maxOutputTokens = 96)
+        val provider = LocalModelProvider(repository.modelFile, maxOutputTokens = 48)
         try {
             val english = provider.complete(
                 listOf(
