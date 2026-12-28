@@ -124,6 +124,32 @@ class HybridKnowledgeRankerTest {
         assertTrue(result.items.isEmpty())
     }
 
+    @Test fun embeddingWorkIsBatchedAndCancellationIsPropagated() {
+        val batchSizes = mutableListOf<Int>()
+        val candidates = (1..35).map {
+            KnowledgeCandidate("doc_$it", "ilianalift", "motor", "traction motor torque")
+        }
+        val provider = TextEmbeddingProvider { texts ->
+            batchSizes += texts.size
+            texts.map { floatArrayOf(1f, 0f) }
+        }
+        val ranked = HybridKnowledgeRanker(provider).rank("ilianalift", "motor torque", candidates)
+        assertEquals(RetrievalMode.HYBRID, ranked.mode)
+        assertTrue(batchSizes.all { it <= 16 })
+        assertEquals(36, batchSizes.sum())
+
+        val cancelled = org.junit.Assert.assertThrows(
+            kotlinx.coroutines.CancellationException::class.java
+        ) {
+            HybridKnowledgeRanker(provider).rank(
+                "ilianalift", "motor", candidates, checkCancelled = {
+                    throw kotlinx.coroutines.CancellationException("test cancellation")
+                }
+            )
+        }
+        assertEquals("test cancellation", cancelled.message)
+    }
+
     @Test fun blankQueryReturnsNoResults() {
         val result = HybridKnowledgeRanker().rank("ilianalift", "  ", candidates)
         assertTrue(result.items.isEmpty())
