@@ -1,0 +1,104 @@
+package ai.tesltec.app.knowledge
+
+import ai.tesltec.app.documents.ImportedTextDocument
+import ai.tesltec.app.documents.ProjectDocumentStore
+import ai.tesltec.app.memory.EncryptedProjectMemoryStore
+import ai.tesltec.core.knowledge.TextEmbeddingProvider
+import ai.tesltec.core.memory.MemoryRecord
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.security.MessageDigest
+
+@RunWith(AndroidJUnit4::class)
+class ProjectKnowledgeContextBuilderInstrumentedTest {
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private lateinit var memories: EncryptedProjectMemoryStore
+    private lateinit var documents: ProjectDocumentStore
+
+    @Before fun setUp() {
+        context.deleteDatabase("tesltec_memory.db")
+        context.deleteDatabase("tesltec_documents.db")
+        memories = EncryptedProjectMemoryStore(context)
+        documents = ProjectDocumentStore(context)
+    }
+
+    @After fun tearDown() {
+        memories.close()
+        documents.close()
+    }
+
+    private fun saveDocument(projectId: String, name: String, text: String): String {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+        return documents.save(
+            projectId,
+            ImportedTextDocument(name, "text/plain", text, bytes.size, hash)
+        ).id
+    }
+
+    @Test fun hybridContextKeepsProjectAndAssistantBoundariesAndTraceableDocumentChunks() {
+        memories.save(MemoryRecord(
+            "engineering_note", "project_alpha", "design",
+            "توان موتور کششی و گشتاور فلکه باید با بار نامی بررسی شود.",
+            priority = 1, assistantId = "engineering"
+        ))
+        memories.save(MemoryRecord(
+            "sales_note", "project_alpha", "sales",
+            "قیمت فروش و شرایط پرداخت مشتری.",
+            priority = 1, assistantId = "sales"
+        ))
+        memories.save(MemoryRecord(
+            "shared_note", "project_alpha", "standard",
+            "ظرفیت نامی آسانسور بر اساس جرم بار محاسبه می‌شود.",
+            priority = 3
+        ))
+        memories.save(MemoryRecord(
+            "sensitive_note", "project_alpha", "private",
+            "محتوای محرمانه نباید وارد زمینه مدل شود.",
+            sensitivity = "sensitive", priority = 1, assistantId = "engineering"
+        ))
+
+        val longText = ("راهنمای محاسبه موتور کششی و گشتاور فلکه؛ traction motor torque and sheave calculation.\n")
+            .repeat(80)
+        val sourceId = saveDocument("project_alpha", "traction-manual.txt", longText)
+        saveDocument("project_beta", "private.txt", "secret from another project")
+
+        val embeddings = TextEmbeddingProvider { inputs ->
+            inputs.map { input ->
+                when {
+                    input.startsWith("query:") -> floatArrayOf(1f, 0f)
+                    input.contains("traction motor") || input.contains("توان موتور") -> floatArrayOf(0.99f, 0.01f)
+                    else -> floatArrayOf(0.05f, 0.95f)
+                }
+            }
+        }
+        val builder = ProjectKnowledgeContextBuilder(memories, documents, embeddings)
+        val result = builder.build("project_alpha", "engineering", "توان موتور و گشتاور", true)
+
+        assertTrue(result.contains("بازیابی ترکیبی متنی و برداری"))
+        assertTrue(result.contains("engineering_note"))
+        assertTrue(result.contains("shared_note"))
+        assertFalse(result.contains("sales_note"))
+        assertFalse(result.contains("sensitive_note"))
+        assertTrue(result.contains(sourceId))
+        assertTrue(result.contains("chunk="))
+        assertTrue(result.contains("chars="))
+        assertFalse(result.contains("secret from another project"))
+        assertTrue(result.length <= 25_000)
+    }
+
+    @Test fun absentEmbeddingProviderIsReportedAsLexicalFallback() {
+        saveDocument("project_alpha", "notes.txt", "محاسبه توان موتور آسانسور")
+        val builder = ProjectKnowledgeContextBuilder(memories, documents, null)
+        val result = builder.build("project_alpha", "engineering", "توان موتور", false)
+        assertTrue(result.contains("بازیابی واژگانی"))
+        assertFalse(result.contains("بازیابی ترکیبی متنی و برداری"))
+    }
+}
