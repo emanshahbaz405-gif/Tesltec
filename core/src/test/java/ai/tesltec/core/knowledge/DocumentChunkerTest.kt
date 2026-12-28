@@ -24,6 +24,13 @@ class DocumentChunkerTest {
         assertTrue(chunks.last().endOffset == source.length)
     }
 
+    @Test fun chunkGenerationStopsAtConfiguredBound() {
+        val chunks = DocumentChunker(maxChars = 300, overlapChars = 30)
+            .split("important section ".repeat(20_000), maxChunks = 7)
+        assertEquals(7, chunks.size)
+        assertTrue(chunks.last().endOffset < "important section ".repeat(20_000).length)
+    }
+
     @Test fun preservesShortDocumentsAndReturnsEmptyForBlankInput() {
         val text = "متن کوتاه سند"
         val chunks = DocumentChunker().split(text)
