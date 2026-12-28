@@ -28,10 +28,12 @@ class ProjectKnowledgeContextBuilder(
                     id = it.id,
                     projectId = projectId,
                     title = it.category,
-                    text = it.content
+                    text = it.content,
+                    priority = it.priority,
+                    assistantId = it.assistantId
                 )
             }
-            val ranked = ranker.rank(projectId, query, candidates, 8)
+            val ranked = ranker.rank(projectId, query, candidates, 8, assistantId)
             modes += ranked.mode
             val selected = ranked.items.mapNotNull { item -> memories.firstOrNull { it.id == item.candidate.id } }
             if (selected.isNotEmpty()) {
