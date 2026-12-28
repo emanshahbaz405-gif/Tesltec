@@ -3,7 +3,6 @@ package ai.tesltec.app.knowledge
 import ai.tesltec.app.documents.ImportedTextDocument
 import ai.tesltec.app.documents.ProjectDocumentStore
 import ai.tesltec.app.memory.EncryptedProjectMemoryStore
-import ai.tesltec.core.knowledge.DocumentChunker
 import ai.tesltec.core.knowledge.TextEmbeddingProvider
 import ai.tesltec.core.memory.MemoryRecord
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -106,32 +105,12 @@ class ProjectKnowledgeContextBuilderInstrumentedTest {
         assertTrue(unsupported.isEmpty())
     }
 
-
-    @Test fun semanticOnlyEvidenceDeepInsideLongDocumentIsRetrieved() = runBlocking {
-        val raw = "x".repeat(1_200 * 400)
-        val allChunks = DocumentChunker().split(raw, maxChunks = 2_500)
-        val sampleIndex = (5L * (allChunks.size - 1) / 11L).toInt()
-        val target = allChunks[sampleIndex]
-        val marker = "overspeedgovernorcalibration"
-        val insertion = target.startOffset + 200
-        val longText = raw.replaceRange(insertion, insertion + marker.length, marker)
-        saveDocument("project_alpha", "long-semantic.txt", longText)
-
-        val embeddings = TextEmbeddingProvider { inputs ->
-            inputs.map { input ->
-                when {
-                    input.startsWith("query:") -> floatArrayOf(1f, 0f)
-                    input.contains(marker) -> floatArrayOf(1f, 0f)
-                    else -> floatArrayOf(0f, 1f)
-                }
-            }
-        }
-        val builder = ProjectKnowledgeContextBuilder(memories, documents, embeddings)
-        val result = builder.build(
-            "project_alpha", "engineering", "centrifugal safety threshold", false
-        )
-        assertTrue("Semantic-only evidence was not selected from distributed document samples.", result.contains(marker))
-        assertTrue(result.contains("بازیابی ترکیبی متنی و برداری"))
+    @Test fun textDeepInsideALongDocumentIsStillRetrieved() = runBlocking {
+        val filler = "general maintenance paragraph without the requested value.\n".repeat(900)
+        saveDocument("project_alpha", "long.txt", filler + "Governor tripping speed: 1.43 metres per second.")
+        val builder = ProjectKnowledgeContextBuilder(memories, documents, null)
+        val result = builder.build("project_alpha", "engineering", "governor tripping speed", false)
+        assertTrue(result.contains("1.43"))
     }
 
     @Test fun conflictingDocumentsRemainSeparatelyTraceable() = runBlocking {

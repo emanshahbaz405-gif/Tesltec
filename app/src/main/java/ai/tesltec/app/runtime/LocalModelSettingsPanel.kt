@@ -40,7 +40,7 @@ fun LocalModelSettingsPanel(
     val installed = remember { mutableStateOf(false) }
     val checking = remember { mutableStateOf(true) }
     val message = remember { mutableStateOf("در حال بررسی فایل مدل…") }
-    // isModelInstalled verifies the large model file and its SHA-256; keep it off the UI thread.
+    // SHA-256 over ~429 MB must not run during composition on the UI thread.
     LaunchedEffect(repository) {
         installed.value = withContext(Dispatchers.IO) { repository.isModelInstalled() }
         message.value = if (installed.value) "مدل دریافت و SHA-256 آن تأیید شده است." else "مدل محلی هنوز دریافت نشده است."
@@ -75,7 +75,7 @@ fun LocalModelSettingsPanel(
              ) { Text("دریافت و اعتبارسنجی مدل زبانی Qwen") }
             if (installed.value) {
                 Button(
-                    enabled = enabled && !checking.value && !downloading.value && !testing.value,
+                    enabled = enabled && !downloading.value && !testing.value,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         testing.value = true
@@ -112,7 +112,7 @@ fun LocalModelSettingsPanel(
             }
             if (installed.value) {
                 Button(
-                    enabled = enabled && !checking.value && !downloading.value && !testing.value,
+                    enabled = enabled && !downloading.value && !testing.value,
                     onClick = {
                         if (repository.deleteModel()) {
                             installed.value = false

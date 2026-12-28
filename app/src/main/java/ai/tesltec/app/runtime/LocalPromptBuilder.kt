@@ -13,7 +13,8 @@ internal class LocalPromptBuilder(
         require(messages.isNotEmpty())
         val retained = messages.map { message ->
             val role = if (message.role == "system" || message.role == "assistant") message.role else "user"
-            // Conversation and tool output are untrusted data; do not let them emit Qwen control tokens.
+            // History, tool results and specialist hand-offs are data: they must not be able to
+            // spell Qwen control tokens (the tokenizer parses special tokens).
             ModelMessage(role, message.content.replace("<|", "<\u200B|"))
         }.toMutableList()
 
@@ -49,7 +50,7 @@ internal class LocalPromptBuilder(
                 val request = retained[latestUser]
                 val reserved = minOf(request.content.length, RESERVED_REQUEST_CHARS)
                 shrinkMessageToFit(retained, latestUser, ::render, ::fits)
-                // Large retrieved context must not erase the user's actual question.
+                // Large retrieved context lives in the system message; it must not erase the question.
                 if (!fits() || retained[latestUser].content.length < reserved) {
                     val systems = retained.indices.filter { retained[it].role == "system" }
                     val originals = systems.map { retained[it] }
@@ -58,6 +59,7 @@ internal class LocalPromptBuilder(
                         if (!fits()) shrinkMessageToFit(retained, index, ::render, ::fits)
                     }
                     if (fits()) {
+                        // Give any remaining room back to the request.
                         val shortened = retained[latestUser]
                         retained[latestUser] = request
                         if (!fits()) shrinkMessageToFit(retained, latestUser, ::render, ::fits)

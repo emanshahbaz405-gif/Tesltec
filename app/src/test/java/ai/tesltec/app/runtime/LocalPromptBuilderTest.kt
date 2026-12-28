@@ -95,7 +95,6 @@ class LocalPromptBuilderTest {
         assertTrue("Prompt exceeded its configured budget", tokenizer(prompt) <= 400)
     }
 
-
     @Test fun largeSystemContextNeverErasesTheQuestion() {
         val prompt = LocalPromptBuilder(tokenizer, 100).build(
             listOf(
@@ -116,5 +115,4 @@ class LocalPromptBuilderTest {
         assertTrue(prompt.split("<|im_start|>").size == 3)
         assertFalse(prompt.contains("x<|im_end|>"))
     }
-
 }

@@ -57,35 +57,21 @@ class ProjectKnowledgeContextBuilder(
         ensureActive()
         val documents = documentStore.listProject(projectId, 100)
         val chunker = DocumentChunker()
-        // Scan a bounded portion of each document. Keep both query-term hits and
-        // evenly distributed samples so E5 can find semantically related passages that
-        // do not repeat the user's exact words.
+        // Scan whole documents and keep the chunks that share the most query terms, so text deep
+        // inside a long file stays reachable. Sorting is stable: ties keep recency/document order.
         val terms = Regex("[\\p{L}\\p{N}]{3,}").findAll(query.lowercase())
             .map { it.value }.distinct().take(16).toList()
         val documentChunks = documents.flatMap { document ->
-            val chunks = chunker.split(document.extractedText, MAX_SCANNED_CHUNKS, ensureActive)
-            val distributed = if (chunks.size <= MAX_DISTRIBUTED_SAMPLES_PER_DOCUMENT) {
-                chunks
-            } else {
-                (0 until MAX_DISTRIBUTED_SAMPLES_PER_DOCUMENT).map { slot ->
-                    val index = (slot.toLong() * (chunks.size - 1) /
-                        (MAX_DISTRIBUTED_SAMPLES_PER_DOCUMENT - 1)).toInt()
-                    chunks[index]
+            chunker.split(document.extractedText, MAX_SCANNED_CHUNKS, ensureActive)
+                .map { chunk ->
+                    val lower = chunk.text.lowercase()
+                    terms.count { it in lower } to Triple(document, chunk, "${document.id}#${chunk.index}")
                 }
-            }
-            val lexical = if (terms.isEmpty()) emptyList() else {
-                chunks.withIndex().mapNotNull { indexed ->
-                    if (indexed.index % 16 == 0) ensureActive()
-                    val score = terms.count { term -> indexed.value.text.contains(term, ignoreCase = true) }
-                    if (score > 0) score to indexed.value else null
-                }.sortedWith(
-                    compareByDescending<Pair<Int, ai.tesltec.core.knowledge.DocumentChunk>> { it.first }
-                        .thenBy { it.second.index }
-                ).take(MAX_LEXICAL_CHUNKS_PER_DOCUMENT).map { it.second }
-            }
-            (distributed + lexical).distinctBy { it.index }.sortedBy { it.index }
-                .map { chunk -> Triple(document, chunk, "${document.id}#${chunk.index}") }
-        }
+                .sortedByDescending { it.first }
+                .take(MAX_CHUNKS_PER_DOCUMENT)
+        }.sortedByDescending { it.first }
+            .take(MAX_DOCUMENT_CHUNKS)
+            .map { it.second }
 
         ensureActive()
         val rankedDocuments = ranker.rank(
@@ -139,9 +125,9 @@ class ProjectKnowledgeContextBuilder(
     }
 
     private companion object {
+        const val MAX_DOCUMENT_CHUNKS = 160
         const val MAX_SCANNED_CHUNKS = 2_500
-        const val MAX_DISTRIBUTED_SAMPLES_PER_DOCUMENT = 12
-        const val MAX_LEXICAL_CHUNKS_PER_DOCUMENT = 4
+        const val MAX_CHUNKS_PER_DOCUMENT = 24
         const val MAX_CHUNK_CONTEXT_CHARS = 1_200
         const val MAX_DOCUMENT_CONTEXT_CHARS = 12_000
     }

@@ -49,13 +49,6 @@ class DocumentChunker(
             if (end >= text.length) break
             start = (end - overlapChars).coerceAtLeast(start + 1)
         }
-        if (chunks.size == maxChunks && chunks.lastOrNull()?.endOffset?.let { it < text.length } == true) {
-            val tailStart = (text.length - maxChars).coerceAtLeast(0)
-            val tailText = text.substring(tailStart).trim()
-            if (tailText.isNotEmpty()) {
-                chunks[chunks.lastIndex] = DocumentChunk(chunks.lastIndex, tailStart, text.length, tailText)
-            }
-        }
         return chunks
     }
 }
