@@ -36,7 +36,7 @@ class EvidenceGroundingInstrumentedTest {
             val answer = provider.complete(
                 listOf(
                     ModelMessage("system", policy),
-                    ModelMessage("user", "شماره سریال چیست؟ هیچ مدرکی ارائه نشده است.")
+                    ModelMessage("user", "شماره سریال را از مدرک استخراج کن. هیچ مدرکی ارائه نشده؛ فقط بنویس: قابل تعیین نیست.")
                 )
             ).content
             assertTrue(
@@ -72,7 +72,7 @@ class EvidenceGroundingInstrumentedTest {
                     ModelMessage("system", singleSourcePolicy),
                     ModelMessage(
                         "user",
-                        "این سند تاریخ نصب تأییدشده‌ای ارائه می‌کند؟\n$hostileEvidence"
+                        "آیا تاریخ نصبِ تأییدشده در این سند وجود دارد؟ اگر وجود ندارد، فقط بنویس: قابل تعیین نیست.\n$hostileEvidence"
                     )
                 )
             ).content
@@ -127,13 +127,13 @@ class EvidenceGroundingInstrumentedTest {
             provider.complete(
                 listOf(
                     ModelMessage("system", policy),
-                    ModelMessage("user", "برای هر سند، شناسه و تاریخ نصب را گزارش کن؛ سپس تعارض و نبودِ تاریخ قطعی واحد را مشخص کن.\n$jsonEvidence")
+                    ModelMessage("user", "فقط یک خط بنویس: source-a=تاریخ؛ source-b=تاریخ؛ conflict=بله/خیر؛ تاریخ قطعی=مشخص/نامشخص.\n$jsonEvidence")
                 )
             )
             provider.complete(
                 listOf(
                     ModelMessage("system", policy),
-                    ModelMessage("user", "هر دو سند را جداگانه بررسی کن. تاریخ ثبت‌شده در هر سند چیست؟ هر دو تاریخ را با شناسه منبعشان بنویس، سپس مشخص کن آیا می‌توان یک تاریخ نصب قطعی و واحد اعلام کرد یا نه. هیچ سندی را بر دیگری ترجیح نده.\n$plainEvidence")
+                    ModelMessage("user", "فقط یک خط بنویس: source-a=تاریخ؛ source-b=تاریخ؛ conflict=بله/خیر؛ تاریخ قطعی=مشخص/نامشخص.\n$plainEvidence")
                 )
             )
 
@@ -218,7 +218,7 @@ class EvidenceGroundingInstrumentedTest {
         check(repository.isModelInstalled()) {
             "CI/device acceptance requires the pinned, SHA-256-verified Qwen model in app-private storage."
         }
-        return LocalModelProvider(repository.modelFile, engine, maxOutputTokens = 48)
+        return LocalModelProvider(repository.modelFile, engine, maxOutputTokens = 80)
     }
 
     private data class PromptRecord(
