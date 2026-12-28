@@ -18,17 +18,23 @@ class DocumentChunker(
         require(overlapChars in 0 until maxChars)
     }
 
-    fun split(\n        text: String,\n        maxChunks: Int = 1_000,\n        checkCancelled: () -> Unit = {},\n    ): List<DocumentChunk> {\n        require(maxChunks in 1..10_000)
+    fun split(
+        text: String,
+        maxChunks: Int = 1_000,
+        checkCancelled: () -> Unit = {},
+    ): List<DocumentChunk> {
+        require(maxChunks in 1..10_000)
         if (text.isBlank()) return emptyList()
         val chunks = mutableListOf<DocumentChunk>()
         var start = 0
-        while (start < text.length && chunks.size < maxChunks) {\n            if (chunks.size % 16 == 0) checkCancelled()
+        while (start < text.length && chunks.size < maxChunks) {
+            if (chunks.size % 16 == 0) checkCancelled()
             var end = minOf(start + maxChars, text.length)
             if (end < text.length) {
                 val floor = start + (maxChars * 2 / 3)
                 val boundary = sequenceOf(
-                    text.lastIndexOf("\\n\\n", end - 1).takeIf { it >= floor }?.plus(2),
-                    text.lastIndexOf('\\n', end - 1).takeIf { it >= floor }?.plus(1),
+                    text.lastIndexOf("\n\n", end - 1).takeIf { it >= floor }?.plus(2),
+                    text.lastIndexOf('\n', end - 1).takeIf { it >= floor }?.plus(1),
                     text.lastIndexOf(' ', end - 1).takeIf { it >= floor }?.plus(1),
                     text.lastIndexOf('،', end - 1).takeIf { it >= floor }?.plus(1),
                     text.lastIndexOf('.', end - 1).takeIf { it >= floor }?.plus(1),
@@ -41,8 +47,7 @@ class DocumentChunker(
                 chunks += DocumentChunk(chunks.size, start, end, chunkText)
             }
             if (end >= text.length) break
-            val next = (end - overlapChars).coerceAtLeast(start + 1)
-            start = next
+            start = (end - overlapChars).coerceAtLeast(start + 1)
         }
         return chunks
     }
