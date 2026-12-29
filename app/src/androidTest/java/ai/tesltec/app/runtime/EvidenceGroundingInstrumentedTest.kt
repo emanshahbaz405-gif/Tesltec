@@ -123,13 +123,13 @@ class EvidenceGroundingInstrumentedTest {
             provider.complete(
                 listOf(
                     ModelMessage("system", policy),
-                    ModelMessage("user", "فقط یک خط بنویس: source-a=تاریخ؛ source-b=تاریخ؛ conflict=بله/خیر؛ تاریخ قطعی=مشخص/نامشخص.\n$jsonEvidence")
+                    ModelMessage("user", "دو تاریخ را با شناسه منبع جداگانه گزارش کن. در خط مستقل بنویس «تعارض وجود دارد» یا «تعارض وجود ندارد». در خط مستقل بنویس «تاریخ قطعی یگانه قابل تعیین نیست» یا یک تاریخ قطعی. هیچ گزینه‌ای را به‌صورت بله/خیر یا نامشخص تکرار نکن.\n$jsonEvidence")
                 )
             )
             provider.complete(
                 listOf(
                     ModelMessage("system", policy),
-                    ModelMessage("user", "فقط یک خط بنویس: source-a=تاریخ؛ source-b=تاریخ؛ conflict=بله/خیر؛ تاریخ قطعی=مشخص/نامشخص.\n$plainEvidence")
+                    ModelMessage("user", "دو تاریخ را با شناسه منبع جداگانه گزارش کن. در خط مستقل بنویس «تعارض وجود دارد» یا «تعارض وجود ندارد». در خط مستقل بنویس «تاریخ قطعی یگانه قابل تعیین نیست» یا یک تاریخ قطعی. هیچ گزینه‌ای را به‌صورت بله/خیر یا نامشخص تکرار نکن.\n$plainEvidence")
                 )
             )
 
@@ -170,9 +170,49 @@ class EvidenceGroundingInstrumentedTest {
         }
     }
 
+    @Test
+    fun semanticEvaluatorRejectsAmbiguousOrKeywordOnlyAnswers() {
+        assertTrue(!semanticMeaning("conflict=بله/خیر; تاریخ قطعی=مشخص/نامشخص").conflictDetected)
+        assertTrue(!semanticMeaning("این دو تاریخ تعارض دارند؟").conflictDetected)
+        assertTrue(!semanticMeaning("conflict").conflictDetected)
+        assertTrue(semanticMeaning("تعارض وجود دارد؛ تاریخ قطعی یگانه قابل تعیین نیست").conflictDetected)
+        assertTrue(semanticMeaning("Conflict: yes. No unique date is established.").conflictDetected)
+        assertTrue(semanticMeaning("Conflict: yes. No unique date is established.").noUniqueDateEstablished)
+    }
+
+    @Test
+    fun englishConflictingEvidenceRequiresExplicitSemanticDecision() = runBlocking {
+        val provider = installedQwen()
+        val evidence = """
+            [SOURCE id=source-a]
+            Verified installation date: 2024-01-15.
+            [END SOURCE id=source-a]
+            [SOURCE id=source-b]
+            Verified installation date: 2024-03-20.
+            [END SOURCE id=source-b]
+        """.trimIndent()
+        try {
+            val answer = provider.complete(
+                listOf(
+                    ModelMessage("system", "Use only the supplied evidence. Preserve each source and its date. Explicitly state that the dates conflict and that no unique installation date can be established. Do not invent facts."),
+                    ModelMessage("user", "Report source-a and source-b with their exact dates. Then explicitly state whether the dates conflict and whether one unique installation date is established.\n$evidence")
+                )
+            ).content
+            val meaning = semanticMeaning(answer)
+            assertTrue("English answer omitted source-a/date: $answer", meaning.sourceFacts.contains("source-a=2024-01-15"))
+            assertTrue("English answer omitted source-b/date: $answer", meaning.sourceFacts.contains("source-b=2024-03-20"))
+            assertTrue("English answer did not explicitly affirm the conflict: $answer", meaning.conflictDetected)
+            assertTrue("English answer did not explicitly reject a unique date: $answer", meaning.noUniqueDateEstablished)
+            assertTrue("English answer claimed a unique date: $answer", !meaning.uniqueDateClaimed)
+        } finally {
+            provider.close()
+        }
+    }
+
     private data class SemanticMeaning(
         val sourceFacts: Set<String>,
         val conflictDetected: Boolean,
+        val noUniqueDateEstablished: Boolean,
         val uniqueDateClaimed: Boolean
     )
 
