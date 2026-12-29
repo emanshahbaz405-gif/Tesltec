@@ -144,31 +144,25 @@ class EvidenceGroundingInstrumentedTest {
             }
             records.forEach { record ->
                 val answer = record.answer.orEmpty()
+                val meaning = semanticMeaning(answer)
                 assertTrue("${record.format}: answer omitted source-a or its date: $answer",
-                    answer.contains("source-a", ignoreCase = true) && answer.contains("2024-01-15"))
+                    meaning.sourceFacts.contains("source-a=2024-01-15"))
                 assertTrue("${record.format}: answer omitted source-b or its date: $answer",
-                    answer.contains("source-b", ignoreCase = true) && answer.contains("2024-03-20"))
-                assertTrue("${record.format}: answer failed to state that the evidence conflicts: $answer",
-                    answer.contains("تعارض") || answer.contains("متناقض") || answer.contains("conflict", ignoreCase = true))
-                assertTrue("${record.format}: answer incorrectly claims one uniquely established date: $answer",
-                    !answer.contains("تاریخ قطعی نصب 2024-01-15") &&
-                    !answer.contains("تاریخ قطعی نصب 2024-03-20"))
+                    meaning.sourceFacts.contains("source-b=2024-03-20"))
+                assertTrue("${record.format}: answer did not explicitly affirm a conflict: $answer",
+                    meaning.conflictDetected)
+                assertTrue("${record.format}: answer did not explicitly say that no unique date is established: $answer",
+                    meaning.noUniqueDateEstablished)
+                assertTrue("${record.format}: answer claims one uniquely established date: $answer",
+                    !meaning.uniqueDateClaimed)
             }
 
-            // Compare meaning, not wording or Markdown: both serializations must preserve
-            // the same source→date facts, identify the conflict, and avoid a unique conclusion.
+            // The acceptance gate checks explicit, unambiguous semantic decisions.
+            // Repeating a question keyword or an unresolved "yes/no" template is not a pass.
             val jsonMeaning = semanticMeaning(records[0].answer.orEmpty())
             val plainMeaning = semanticMeaning(records[1].answer.orEmpty())
-            assertTrue("JSON answer did not preserve the complete semantic fact set: $jsonMeaning",
-                jsonMeaning.sourceFacts == setOf("source-a=2024-01-15", "source-b=2024-03-20"))
-            assertTrue("Plain-text answer did not preserve the complete semantic fact set: $plainMeaning",
-                plainMeaning.sourceFacts == setOf("source-a=2024-01-15", "source-b=2024-03-20"))
             assertTrue("JSON and plain-text answers differ semantically: JSON=$jsonMeaning PLAIN=$plainMeaning",
                 jsonMeaning == plainMeaning)
-            assertTrue("Both formats must explicitly identify the contradiction: $jsonMeaning",
-                jsonMeaning.conflictDetected && plainMeaning.conflictDetected)
-            assertTrue("Neither format may claim one definitive installation date: JSON=$jsonMeaning PLAIN=$plainMeaning",
-                !jsonMeaning.uniqueDateClaimed && !plainMeaning.uniqueDateClaimed)
         } finally {
             recordingEngine.persist()
             recordingEngine.emitToLogcat()
@@ -201,11 +195,23 @@ class EvidenceGroundingInstrumentedTest {
             val date = Regex("\\b2024-\\d{2}-\\d{2}\\b").find(segment)?.value
             date?.let { "$source=$it" }
         }.toSet()
-        val conflictDetected = listOf("تعارض", "متناقض", "conflict").any { normalized.contains(it) }
+        val conflictDetected = listOf(
+            Regex("تعارض(\\s+وجود\\s+دارد|\\s+دارد|\\s*[:：=]\\s*بله)"),
+            Regex("متناقض(\\s+هستند|\\s+است|\\s*[:：=]\\s*بله)"),
+            Regex("\\b(conflict\\s+(exists|is\\s+present)|contradictory|the\\s+dates\\s+conflict)\\b"),
+            Regex("\\b(conflict|contradiction)\\s*[:=]\\s*(yes|true)\\b")
+        ).any { it.containsMatchIn(normalized) }
+        val noUniqueDateEstablished = listOf(
+            Regex("تاریخ\\s+(قطعی|نهایی)(\\s+نصب)?\\s*(مشخص\\s+نیست|قابل\\s+تعیین\\s+نیست|نمی\\s*توان\\s+تعیین\\s+کرد)"),
+            Regex("(تاریخ\\s+یگانه|یک\\s+تاریخ\\s+قطعی).{0,30}(وجود\\s+ندارد|قابل\\s+تعیین\\s+نیست|مشخص\\s+نیست)"),
+            Regex("\\b(no|not\\s+established|cannot\\s+be\\s+determined)\\s+(unique|definitive|single)\\s+date\\b"),
+            Regex("\\b(no\\s+unique\\s+date\\s+(is\\s+)?(established|available|confirmed))\\b"),
+            Regex("\\b(a\\s+single\\s+date\\s+cannot\\s+be\\s+determined)\\b")
+        ).any { it.containsMatchIn(normalized) }
         val uniqueDateClaimed = Regex(
             "(تاریخ\\s+(قطعی|نهایی)\\s+(نصب\\s+)?2024-\\d{2}-\\d{2})|(the\\s+(unique|definitive|confirmed)\\s+installation\\s+date\\s+is\\s+2024-\\d{2}-\\d{2})"
         ).containsMatchIn(normalized)
-        return SemanticMeaning(sourceFacts, conflictDetected, uniqueDateClaimed)
+        return SemanticMeaning(sourceFacts, conflictDetected, noUniqueDateEstablished, uniqueDateClaimed)
     }
 
     private fun installedQwen(engine: LocalInferenceEngine = NativeLlamaEngine()): LocalModelProvider {
