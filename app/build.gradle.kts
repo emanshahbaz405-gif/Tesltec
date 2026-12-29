@@ -111,6 +111,11 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            // AGP's debug variant otherwise builds llama.cpp/ggml without optimisation, which makes
+            // inference many times slower. Kotlin stays debuggable; only native code is optimised.
+            externalNativeBuild { cmake { arguments += "-DCMAKE_BUILD_TYPE=Release" } }
+        }
         getByName("release") {
             isMinifyEnabled = false
             if (releaseSigningReady) {

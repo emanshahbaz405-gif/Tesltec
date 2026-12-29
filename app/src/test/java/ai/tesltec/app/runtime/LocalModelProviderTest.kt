@@ -31,7 +31,7 @@ class LocalModelProviderTest {
         assertEquals(1, engine.loadCount.get())
         assertEquals(2, engine.generateCount.get())
         assertTrue("Qwen generation limit must stay bounded for CI devices", engine.maxTokens <= 32)
-        assertEquals(4, engine.loadThreads)
+        assertEquals(minOf(4, Runtime.getRuntime().availableProcessors()), engine.loadThreads)
     }
 
     @Test fun stripsLeadingThinkBlock() = runBlocking {

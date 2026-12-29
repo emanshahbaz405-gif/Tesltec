@@ -47,6 +47,8 @@ timeout --signal=INT --kill-after=30s 30m ./gradlew --no-daemon :app:connectedDe
 result=$?
 set -e
 adb logcat -d -v threadtime > "$LOG_ROOT/qwen-all-acceptance-tests.log" || true
+echo "Qwen native build and timing:"
+grep 'TesltecLlama' "$LOG_ROOT/qwen-all-acceptance-tests.log" | tee "$LOG_ROOT/qwen-native-timings.txt" || true
 # The emulator runner may uninstall the target package after instrumentation.
 # Export the test's synthetic diagnostic through logcat instead of relying on run-as.
 set +e
@@ -57,6 +59,10 @@ diagnostic_result=$?
 set -e
 if [ "$result" -eq 0 ] && [ "$diagnostic_result" -ne 0 ]; then
   echo "::error::Instrumentation passed but the Qwen evidence diagnostic was empty or incomplete."
+  exit 1
+fi
+if [ "$result" -eq 0 ] && ! grep -q 'build optimized=1' "$LOG_ROOT/qwen-native-timings.txt"; then
+  echo "::error::Native inference was not reported as an optimized build."
   exit 1
 fi
 mkdir -p "$RESULT_ROOT"

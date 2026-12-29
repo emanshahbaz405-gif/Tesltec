@@ -83,7 +83,8 @@ class LocalModelProvider(
         const val CONTEXT_SIZE = 2048
         const val DEFAULT_MAX_OUTPUT_TOKENS = 512
         const val CONTEXT_SAFETY_TOKENS = 32
-        const val THREADS = 4
+        // ggml threads busy-wait for each other: never run more of them than there are cores.
+        val THREADS = minOf(4, Runtime.getRuntime().availableProcessors()).coerceAtLeast(1)
         val THINK_BLOCK = Regex("^\\s*<think>[\\s\\S]*?</think>\\s*")
     }
 }

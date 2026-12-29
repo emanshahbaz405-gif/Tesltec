@@ -2,6 +2,7 @@
 #include <android/log.h>
 #include <llama.h>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <climits>
 #include <cstdint>
@@ -12,6 +13,15 @@
 #include "utf_convert.h"
 #define LOG_TAG "TesltecLlama"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+#ifdef __OPTIMIZE__
+static constexpr int kOptimizedBuild = 1;
+#else
+static constexpr int kOptimizedBuild = 0;
+#endif
+static long long elapsedMs(std::chrono::steady_clock::time_point since) {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-since).count();
+}
 struct EngineHandle {
   llama_model *model=nullptr;
   llama_context *context=nullptr;
@@ -51,6 +61,7 @@ Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeLoad(JNIEnv *env,jobject,jst
   if(!h->context) { llama_model_free(h->model); return 0; }
   h->sampler=llama_sampler_init_greedy();
   if(!h->sampler) { llama_free(h->context); llama_model_free(h->model); return 0; }
+  LOGI("build optimized=%d threads=%d %s",kOptimizedBuild,static_cast<int>(threads),llama_print_system_info());
   return reinterpret_cast<jlong>(h.release());
 }
 extern "C" JNIEXPORT jint JNICALL
@@ -83,13 +94,17 @@ Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeGenerate(JNIEnv *env,jobject
   tokens.resize(static_cast<size_t>(count));
   llama_memory_clear(llama_get_memory(h->context),true); llama_sampler_reset(h->sampler);
   auto batch=llama_batch_get_one(tokens.data(),static_cast<int32_t>(tokens.size()));
+  const auto promptStart=std::chrono::steady_clock::now();
   const int32_t promptDecode=llama_decode(h->context,batch);
+  const long long promptMs=elapsedMs(promptStart);
   if(promptDecode!=0) { LOGE("prompt decode failed: code=%d tokens=%zu n_ctx=%u n_batch=%u",promptDecode,tokens.size(),llama_n_ctx(h->context),llama_n_batch(h->context)); const std::string errorMessage="پردازش ورودی Qwen ناموفق شد؛ کد خطا: "+std::to_string(promptDecode); throwState(env,errorMessage.c_str()); return nullptr; }
   std::string output; std::vector<char> piece(16384);
+  const auto outputStart=std::chrono::steady_clock::now(); int outputTokens=0;
   for(int i=0;i<maxTokens&&!h->cancelled.load();++i) {
     const auto token=llama_sampler_sample(h->sampler,h->context,-1);
     llama_sampler_accept(h->sampler,token);
     if(llama_vocab_is_eog(vocab,token)) break;
+    ++outputTokens;
     const int32_t n=llama_token_to_piece(vocab,token,piece.data(),static_cast<int32_t>(piece.size()),0,true);
     if(n>0) output.append(piece.data(),static_cast<size_t>(n));
     else if(n<0) { LOGE("token-to-piece failed: code=%d",n); throwState(env,"تبدیل خروجی مدل به متن ناموفق بود."); return nullptr; }
@@ -98,6 +113,8 @@ Java_ai_tesltec_app_runtime_NativeLlamaEngine_nativeGenerate(JNIEnv *env,jobject
     const int32_t decodeCode=llama_decode(h->context,nextBatch);
     if(decodeCode!=0) { LOGE("generation decode failed: code=%d",decodeCode); throwState(env,"تولید متن در موتور محلی با خطای پردازش متوقف شد."); return nullptr; }
   }
+  // Counts and durations only; prompt and answer text are never logged here.
+  LOGI("inference prompt_tokens=%zu prompt_ms=%lld output_tokens=%d output_ms=%lld",tokens.size(),promptMs,outputTokens,elapsedMs(outputStart));
   if(h->cancelled.load()) { LOGE("generation cancelled"); throwState(env,"تولید پاسخ لغو شد."); return nullptr; }
   if(output.empty()) { LOGE("generation returned empty output"); throwState(env,"مدل محلی پاسخ متنی تولید نکرد."); return nullptr; }
   return toJString(env,output);
