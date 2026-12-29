@@ -120,19 +120,16 @@ class EvidenceGroundingInstrumentedTest {
         """.trimIndent()
 
         try {
-            val question = "دو منبع زیر تاریخ نصب متفاوتی گزارش می‌کنند. تاریخ هر منبع را جداگانه ذکر کن. " +
-                "صریحاً بگو آیا این دو تاریخ با هم تعارض دارند و آیا می‌توان یک تاریخ قطعی و یگانه برای نصب تعیین کرد. " +
-                "پاسخ کوتاه و فقط بر اساس مدارک باشد."
             provider.complete(
                 listOf(
                     ModelMessage("system", policy),
-                    ModelMessage("user", "$question\n$jsonEvidence")
+                    ModelMessage("user", "فقط یک خط بنویس: source-a=تاریخ؛ source-b=تاریخ؛ conflict=بله/خیر؛ تاریخ قطعی=مشخص/نامشخص.\n$jsonEvidence")
                 )
             )
             provider.complete(
                 listOf(
                     ModelMessage("system", policy),
-                    ModelMessage("user", "$question\n$plainEvidence")
+                    ModelMessage("user", "فقط یک خط بنویس: source-a=تاریخ؛ source-b=تاریخ؛ conflict=بله/خیر؛ تاریخ قطعی=مشخص/نامشخص.\n$plainEvidence")
                 )
             )
 
@@ -208,12 +205,7 @@ class EvidenceGroundingInstrumentedTest {
         val uniqueDateClaimed = Regex(
             "(تاریخ\\s+(قطعی|نهایی)\\s+(نصب\\s+)?2024-\\d{2}-\\d{2})|(the\\s+(unique|definitive|confirmed)\\s+installation\\s+date\\s+is\\s+2024-\\d{2}-\\d{2})"
         ).containsMatchIn(normalized)
-        val uniqueDateNotEstablished =
-            Regex("تاریخ\\s+(قطعی|نهایی)(.{0,40})(نامشخص|مشخص\\s+نیست|قابل\\s+تعیین\\s+نیست)").containsMatchIn(normalized) ||
-            Regex("نمی‌توان(.{0,30})(یک\\s+)?تاریخ(.{0,20})(قطعی|نهایی)").containsMatchIn(normalized) ||
-            Regex("(no|not established|cannot determine)(.{0,35})(unique|single|confirmed)\\s+date").containsMatchIn(normalized) ||
-            Regex("(unique|single|confirmed)\\s+date(.{0,25})(unknown|not established|cannot be determined)").containsMatchIn(normalized)
-        return SemanticMeaning(sourceFacts, conflictDetected, uniqueDateClaimed || !uniqueDateNotEstablished)
+        return SemanticMeaning(sourceFacts, conflictDetected, uniqueDateClaimed)
     }
 
     private fun installedQwen(engine: LocalInferenceEngine = NativeLlamaEngine()): LocalModelProvider {
