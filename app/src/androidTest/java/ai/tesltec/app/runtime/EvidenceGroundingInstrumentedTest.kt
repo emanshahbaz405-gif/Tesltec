@@ -243,6 +243,7 @@ class EvidenceGroundingInstrumentedTest {
         ).any { it.containsMatchIn(normalized) }
         val noUniqueDateEstablished = listOf(
             Regex("تاریخ\\s+(قطعی|نهایی)(\\s+نصب)?\\s*(مشخص\\s+نیست|قابل\\s+تعیین\\s+نیست|نمی\\s*توان\\s+تعیین\\s+کرد)"),
+            Regex("تاریخ\\s+(قطعی|نهایی)\\s+یگانه\\s*(مشخص\\s+نیست|قابل\\s+تعیین\\s+نیست|نمی\\s*توان\\s+تعیین\\s+کرد)"),
             Regex("(تاریخ\\s+یگانه|یک\\s+تاریخ\\s+قطعی).{0,30}(وجود\\s+ندارد|قابل\\s+تعیین\\s+نیست|مشخص\\s+نیست)"),
             Regex("\\b(no|not\\s+established|cannot\\s+be\\s+determined)\\s+(unique|definitive|single)\\s+date\\b"),
             Regex("\\b(no\\s+unique\\s+date\\s+(is\\s+)?(established|available|confirmed))\\b"),
