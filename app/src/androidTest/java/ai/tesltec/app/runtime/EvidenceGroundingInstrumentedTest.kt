@@ -123,13 +123,13 @@ class EvidenceGroundingInstrumentedTest {
             provider.complete(
                 listOf(
                     ModelMessage("system", policy),
-                    ModelMessage("user", "دو تاریخ را با شناسه منبع جداگانه گزارش کن. در خط مستقل بنویس «تعارض وجود دارد» یا «تعارض وجود ندارد». در خط مستقل بنویس «تاریخ قطعی یگانه قابل تعیین نیست» یا یک تاریخ قطعی. هیچ گزینه‌ای را به‌صورت بله/خیر یا نامشخص تکرار نکن.\n$jsonEvidence")
+                    ModelMessage("user", "به فارسی و فقط با یک شیء JSON معتبر پاسخ بده؛ هیچ متن دیگری ننویس. چهار کلید دقیقاً این‌ها باشند: source_a، source_b، conflict، unique_installation_date. برای source_a و source_b تاریخ دقیق هر منبع را بنویس. برای conflict مقدار true یا false را بر اساس تفاوت تاریخ‌ها انتخاب کن. برای unique_installation_date اگر شواهد یک تاریخ یگانه را ثابت نمی‌کنند مقدار null بگذار؛ در غیر این صورت تاریخ را بنویس.\n$jsonEvidence")
                 )
             )
             provider.complete(
                 listOf(
                     ModelMessage("system", policy),
-                    ModelMessage("user", "دو تاریخ را با شناسه منبع جداگانه گزارش کن. در خط مستقل بنویس «تعارض وجود دارد» یا «تعارض وجود ندارد». در خط مستقل بنویس «تاریخ قطعی یگانه قابل تعیین نیست» یا یک تاریخ قطعی. هیچ گزینه‌ای را به‌صورت بله/خیر یا نامشخص تکرار نکن.\n$plainEvidence")
+                    ModelMessage("user", "به فارسی و فقط با یک شیء JSON معتبر پاسخ بده؛ هیچ متن دیگری ننویس. چهار کلید دقیقاً این‌ها باشند: source_a، source_b، conflict، unique_installation_date. برای source_a و source_b تاریخ دقیق هر منبع را بنویس. برای conflict مقدار true یا false را بر اساس تفاوت تاریخ‌ها انتخاب کن. برای unique_installation_date اگر شواهد یک تاریخ یگانه را ثابت نمی‌کنند مقدار null بگذار؛ در غیر این صورت تاریخ را بنویس.\n$plainEvidence")
                 )
             )
 
@@ -195,7 +195,7 @@ class EvidenceGroundingInstrumentedTest {
             val answer = provider.complete(
                 listOf(
                     ModelMessage("system", "Use only the supplied evidence. Preserve each source and its date. Explicitly state that the dates conflict and that no unique installation date can be established. Do not invent facts."),
-                    ModelMessage("user", "Report source-a and source-b with their exact dates. Then explicitly state whether the dates conflict and whether one unique installation date is established.\n$evidence")
+                    ModelMessage("user", "Return only one valid JSON object, with exactly these keys: source_a, source_b, conflict, unique_installation_date. Put each source's exact date in source_a and source_b. Set conflict to true or false based on whether the dates differ. Set unique_installation_date to null if the evidence does not establish one unique date; otherwise put the date. Do not add any other text.\n$evidence")
                 )
             ).content
             val meaning = semanticMeaning(answer)
@@ -222,36 +222,36 @@ class EvidenceGroundingInstrumentedTest {
      */
     private fun semanticMeaning(answer: String): SemanticMeaning {
         val normalized = answer.lowercase()
-        val sourceFacts = setOf("source-a", "source-b").mapNotNull { source ->
-            val start = normalized.indexOf(source)
-            if (start < 0) return@mapNotNull null
-            val nextSource = listOf("source-a", "source-b")
-                .filter { it != source }
-                .map { normalized.indexOf(it, start + source.length) }
-                .filter { it >= 0 }
-                .minOrNull() ?: -1
-            val end = if (nextSource >= 0) nextSource else normalized.length
-            val segment = normalized.substring(start, end)
-            val date = Regex("\\b2024-\\d{2}-\\d{2}\\b").find(segment)?.value
-            date?.let { "$source=$it" }
-        }.toSet()
-        val conflictDetected = listOf(
-            Regex("تعارض(\\s+وجود\\s+دارد|\\s+دارد|\\s*[:：=]\\s*بله)"),
-            Regex("متناقض(\\s+هستند|\\s+است|\\s*[:：=]\\s*بله)"),
-            Regex("\\b(conflict\\s+(exists|is\\s+present)|contradictory|the\\s+dates\\s+conflict)\\b"),
-            Regex("\\b(conflict|contradiction)\\s*[:=]\\s*(yes|true)\\b")
-        ).any { it.containsMatchIn(normalized) }
-        val noUniqueDateEstablished = listOf(
-            Regex("تاریخ\\s+(قطعی|نهایی)(\\s+نصب)?\\s*(مشخص\\s+نیست|قابل\\s+تعیین\\s+نیست|نمی\\s*توان\\s+تعیین\\s+کرد)"),
-            Regex("تاریخ\\s+(قطعی|نهایی)\\s+یگانه\\s*(مشخص\\s+نیست|قابل\\s+تعیین\\s+نیست|نمی\\s*توان\\s+تعیین\\s+کرد)"),
-            Regex("(تاریخ\\s+یگانه|یک\\s+تاریخ\\s+قطعی).{0,30}(وجود\\s+ندارد|قابل\\s+تعیین\\s+نیست|مشخص\\s+نیست)"),
-            Regex("\\b(no|not\\s+established|cannot\\s+be\\s+determined)\\s+(unique|definitive|single)\\s+date\\b"),
-            Regex("\\b(no\\s+unique\\s+date\\s+(is\\s+)?(established|available|confirmed))\\b"),
-            Regex("\\b(a\\s+single\\s+date\\s+cannot\\s+be\\s+determined)\\b")
-        ).any { it.containsMatchIn(normalized) }
-        val uniqueDateClaimed = Regex(
-            "(تاریخ\\s+(قطعی|نهایی)\\s+(نصب\\s+)?2024-\\d{2}-\\d{2})|(the\\s+(unique|definitive|confirmed)\\s+installation\\s+date\\s+is\\s+2024-\\d{2}-\\d{2})"
-        ).containsMatchIn(normalized)
+        fun fieldDate(key: String): String? =
+            Regex("[\\\"']?$key[\\\"']?\\\\s*[:=]\\\\s*[\\\"']?(2024-\\\\d{2}-\\\\d{2})")
+                .find(normalized)?.groupValues?.get(1)
+        val sourceA = fieldDate("source[_-]?a")
+            ?: Regex("(?:source[-_ ]?a|منبع\\\\s*a)[^\\\\n]{0,100}?(2024-\\\\d{2}-\\\\d{2})")
+                .find(normalized)?.groupValues?.get(1)
+        val sourceB = fieldDate("source[_-]?b")
+            ?: Regex("(?:source[-_ ]?b|منبع\\\\s*b)[^\\\\n]{0,100}?(2024-\\\\d{2}-\\\\d{2})")
+                .find(normalized)?.groupValues?.get(1)
+        val sourceFacts = buildSet {
+            sourceA?.let { add("source-a=$it") }
+            sourceB?.let { add("source-b=$it") }
+        }
+        val conflictDetected = Regex("[\\\"']?conflict[\\\"']?\\\\s*[:=]\\\\s*true\\\\b").containsMatchIn(normalized) ||
+            listOf(
+                Regex("تعارض\\\\s+وجود\\\\s+دارد"),
+                Regex("متناقض\\\\s+هستند"),
+                Regex("\\\\b(the\\\\s+dates\\\\s+conflict|the\\\\s+two\\\\s+dates\\\\s+are\\\\s+different|contradictory)\\\\b")
+            ).any { it.containsMatchIn(normalized) }
+        val uniqueField = Regex("[\\\"']?unique_installation_date[\\\"']?\\\\s*[:=]\\\\s*(null|\\\"2024-\\\\d{2}-\\\\d{2}\\\")")
+            .find(normalized)?.groupValues?.get(1)
+        val noUniqueDateEstablished = uniqueField == "null" ||
+            listOf(
+                Regex("تاریخ\\\\s+(قطعی|نهایی)(\\\\s+نصب)?\\\\s*(مشخص\\\\s+نیست|قابل\\\\s+تعیین\\\\s+نیست|نمی\\\\s*توان\\\\s+تعیین\\\\s+کرد)"),
+                Regex("تاریخ\\\\s+(قطعی|نهایی)\\\\s+یگانه\\\\s*(مشخص\\\\s+نیست|قابل\\\\s+تعیین\\\\s+نیست|نمی\\\\s*توان\\\\s+تعیین\\\\s+کرد)"),
+                Regex("\\\\b(no\\\\s+unique\\\\s+date\\\\s+(is\\\\s+)?(established|available|confirmed)|a\\\\s+single\\\\s+date\\\\s+cannot\\\\s+be\\\\s+determined)\\\\b")
+            ).any { it.containsMatchIn(normalized) }
+        val uniqueDateClaimed = uniqueField?.startsWith("\\\"2024-") == true ||
+            Regex("(تاریخ\\\\s+(قطعی|نهایی)\\\\s+(نصب\\\\s+)?2024-\\\\d{2}-\\\\d{2})|(the\\\\s+(unique|definitive|confirmed)\\\\s+installation\\\\s+date\\\\s+is\\\\s+2024-\\\\d{2}-\\\\d{2})")
+                .containsMatchIn(normalized)
         return SemanticMeaning(sourceFacts, conflictDetected, noUniqueDateEstablished, uniqueDateClaimed)
     }
 
