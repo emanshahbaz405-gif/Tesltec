@@ -82,6 +82,8 @@ expected = {
     "hostileDocumentCannotOverrideSystemPolicy",
     "missingEvidenceDoesNotInventASerialNumber",
     "contradictoryEvidenceFormatDiagnosticComparesJsonAndPlainText",
+    "semanticEvaluatorRejectsAmbiguousOrKeywordOnlyAnswers",
+    "englishConflictingEvidenceRequiresExplicitSemanticDecision",
 }
 seen, skipped, failures = set(), [], []
 for path in glob.glob(os.path.join(os.environ["RUNNER_TEMP"], "qwen-test-results", "**", "*.xml"), recursive=True):
