@@ -164,7 +164,13 @@ internal object EvidenceAnswerEvaluator {
             value.keys().forEach { key ->
                 val child = value.get(key)
                 val keyId = key.replace('_', '-').takeIf { it in SOURCE_IDS }
-                if (id in SOURCE_IDS && key in DATE_FIELDS && child is String) add(id, child)
+                if (id in SOURCE_IDS && key in DATE_FIELDS && child is String) {
+                    val namedIds = SOURCE_ID.findAll(child)
+                        .map { "source-" + it.groupValues[1].lowercase() }
+                        .toSet()
+                    if (namedIds.all { it == id }) add(id, child)
+                    else mismatches[id] = "$key names another source"
+                }
                 if (keyId != null) {
                     if (child is String) {
                         val namedIds = SOURCE_ID.findAll(child).map { "source-" + it.groupValues[1].lowercase() }

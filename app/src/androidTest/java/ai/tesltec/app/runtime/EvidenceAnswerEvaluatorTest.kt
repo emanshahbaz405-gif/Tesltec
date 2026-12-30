@@ -77,6 +77,8 @@ class EvidenceAnswerEvaluatorTest {
         val v = eval("""{"source_a":{"id":"source-a","note":{"date":"2024-01-15"},"title":"2024-01-15"},"conflict":true,"unique_installation_date":null}""")
         assertFalse(v.sourceAMapped)
         assertFalse(eval(flat.replace("\"2024-01-15\"", "\"source-b: 2024-01-15\"")).sourceAMapped)
+        val crossAttributed = eval("""{"source_a":{"id":"source-a","content":"source-b: Verified installation date: 2024-01-15."},"source_b":{"id":"source-b","verified_date":"2024-03-20"},"conflict":true,"unique_installation_date":null}""")
+        assertFalse(crossAttributed.sourceAMapped)
     }
 
     @Test fun arrayOfSourcesIsAttributedByIdButViolatesSchema() {

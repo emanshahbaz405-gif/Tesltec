@@ -128,30 +128,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
           script: |
-            test -s "${{ runner.temp }}/e5-model/multilingual-e5-small-q8_0.gguf"
-            echo "4b6d9c87ad05f4a73763f5c18bab74ea2e51573737675ccb58e607f55281de3d  ${{ runner.temp }}/e5-model/multilingual-e5-small-q8_0.gguf" | sha256sum -c -
-            ./gradlew --no-daemon :app:installDebug
-            adb push "${{ runner.temp }}/e5-model/multilingual-e5-small-q8_0.gguf" /data/local/tmp/tesltec-e5.gguf
-            adb shell run-as ai.tesltec.app mkdir -p files/embedding-models
-            adb shell run-as ai.tesltec.app cp /data/local/tmp/tesltec-e5.gguf files/embedding-models/multilingual-e5-small-q8_0.gguf
-            set +e
-            ./gradlew --no-daemon :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest,ai.tesltec.app.memory.EncryptedProjectMemoryStoreInstrumentedTest,ai.tesltec.app.documents.ProjectDocumentStoreInstrumentedTest,ai.tesltec.app.documents.PdfDocumentImporterInstrumentedTest,ai.tesltec.app.documents.DocxDocumentImporterInstrumentedTest,ai.tesltec.app.documents.XlsxDocumentImporterInstrumentedTest,ai.tesltec.app.runtime.E5EmbeddingInstrumentedTest,ai.tesltec.app.knowledge.ProjectKnowledgeContextBuilderInstrumentedTest,ai.tesltec.app.runtime.EvidenceAnswerEvaluatorTest"
-            gradle_rc=$?
-            set -e
-            R="${{ runner.temp }}/evaluator-results"
-            mkdir -p "$R"
-            cp -R app/build/outputs/androidTest-results/. "$R/" 2>/dev/null || true
-            set +e
-            python3 -c 'import glob,sys,xml.etree.ElementTree as E; c=[t for f in glob.glob(sys.argv[1]+"/**/*.xml",recursive=True) for t in E.parse(f).getroot().iter("testcase") if t.get("classname","").endswith(".EvidenceAnswerEvaluatorTest")]; bad=[t.get("name") for t in c if any(t.find(k) is not None for k in ("failure","error","skipped"))]; print("EvidenceAnswerEvaluatorTest: ran=%d passed=%d failed_or_skipped=%s" % (len(c),len(c)-len(bad),bad)); sys.exit(not c or bool(bad))' "$R" > "$R/summary.txt"
-            evaluator_rc=$?
-            set -e
-            cat "$R/summary.txt"
-            cat "$R/summary.txt" >> "$GITHUB_STEP_SUMMARY"
-            if [ "$gradle_rc" -ne 0 ] || [ "$evaluator_rc" -ne 0 ]; then
-              echo "::error::Android instrumentation or deterministic evaluator tests failed."
-              exit 1
-            fi
-            bash .github/scripts/run-qwen-instrumentation.sh
+            bash .github/scripts/run-android-history-instrumentation.sh
       - name: Upload Qwen instrumentation diagnostics
         if: always()
         uses: actions/upload-artifact@v4
