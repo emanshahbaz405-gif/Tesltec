@@ -40,7 +40,7 @@ echo "Qwen model re-provisioned and SHA-256 verified in app-private storage imme
 
 # Run every Qwen-dependent acceptance test in ONE Gradle invocation.
 # Repeated connectedDebugAndroidTest invocations can reinstall/clear target app data.
-QWEN_TEST_CLASSES="ai.tesltec.app.runtime.LocalModelInferenceInstrumentedTest,ai.tesltec.app.runtime.EvidenceGroundingInstrumentedTest,ai.tesltec.app.runtime.QwenPromptShapeProbeTest,ai.tesltec.app.runtime.SourceDateComparisonQwenTest"
+QWEN_TEST_CLASSES="ai.tesltec.app.runtime.LocalModelInferenceInstrumentedTest,ai.tesltec.app.runtime.EvidenceGroundingInstrumentedTest,ai.tesltec.app.runtime.QwenPromptShapeProbeTest,ai.tesltec.app.runtime.SourceDateComparisonQwenTest,ai.tesltec.app.runtime.DateExtractionAblationTest"
 adb logcat -c
 set +e
 timeout --signal=INT --kill-after=30s 30m ./gradlew --no-daemon :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$QWEN_TEST_CLASSES"
