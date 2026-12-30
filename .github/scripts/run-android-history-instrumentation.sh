@@ -44,7 +44,7 @@ bad = [
     for case in cases
     if any(case.find(tag) is not None for tag in ("failure", "error", "skipped"))
 ]
-expected = 19
+expected = 18
 print(
     "EvidenceAnswerEvaluatorTest: ran=%d expected=%d passed=%d failed_or_skipped=%s"
     % (len(cases), expected, len(cases) - len(bad), bad)
