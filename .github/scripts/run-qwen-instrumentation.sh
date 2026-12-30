@@ -84,6 +84,8 @@ expected = {
     "contradictoryEvidenceFormatDiagnosticComparesJsonAndPlainText",
     "semanticEvaluatorRejectsAmbiguousOrKeywordOnlyAnswers",
     "englishConflictingEvidenceRequiresExplicitSemanticDecision",
+    "jsonEvidencePreservesBothSourcesAndConflictSemantics",
+    "plainTextEvidencePreservesBothSourcesAndConflictSemantics",
 }
 seen, skipped, failures = set(), [], []
 for path in glob.glob(os.path.join(os.environ["RUNNER_TEMP"], "qwen-test-results", "**", "*.xml"), recursive=True):
@@ -103,5 +105,5 @@ missing = expected - seen
 if missing or skipped or failures:
     print("Qwen acceptance gate failed; missing:", sorted(missing), "skipped:", sorted(skipped), "failures:", sorted(failures))
     sys.exit(1)
-print("Qwen acceptance gate passed: all four tests executed in one instrumentation invocation; skipped=0; failures=0.")
+print("Qwen acceptance gate passed: all eight expected tests executed; skipped=0; failures=0.")
 PY

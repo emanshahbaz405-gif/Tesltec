@@ -7,6 +7,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import android.util.Log
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -143,26 +145,10 @@ class EvidenceGroundingInstrumentedTest {
                 assertTrue("${record.format}: final prompt exceeded the 1504-token input budget", record.tokenCount <= 1504)
             }
             records.forEach { record ->
-                val answer = record.answer.orEmpty()
-                val meaning = semanticMeaning(answer)
-                assertTrue("${record.format}: answer omitted source-a or its date: $answer",
-                    meaning.sourceFacts.contains("source-a=2024-01-15"))
-                assertTrue("${record.format}: answer omitted source-b or its date: $answer",
-                    meaning.sourceFacts.contains("source-b=2024-03-20"))
-                assertTrue("${record.format}: answer did not explicitly affirm a conflict: $answer",
-                    meaning.conflictDetected)
-                assertTrue("${record.format}: answer did not explicitly say that no unique date is established: $answer",
-                    meaning.noUniqueDateEstablished)
-                assertTrue("${record.format}: answer claims one uniquely established date: $answer",
-                    !meaning.uniqueDateClaimed)
+                assertTrue("${record.format}: model returned an empty answer", !record.answer.isNullOrBlank())
             }
-
-            // The acceptance gate checks explicit, unambiguous semantic decisions.
-            // Repeating a question keyword or an unresolved "yes/no" template is not a pass.
-            val jsonMeaning = semanticMeaning(records[0].answer.orEmpty())
-            val plainMeaning = semanticMeaning(records[1].answer.orEmpty())
-            assertTrue("JSON and plain-text answers differ semantically: JSON=$jsonMeaning PLAIN=$plainMeaning",
-                jsonMeaning == plainMeaning)
+            // Each serialization has its own acceptance test below; this diagnostic test records
+            // both complete prompts and outputs without allowing one case to hide the other.
         } finally {
             recordingEngine.persist()
             recordingEngine.emitToLogcat()
@@ -172,12 +158,19 @@ class EvidenceGroundingInstrumentedTest {
 
     @Test
     fun semanticEvaluatorRejectsAmbiguousOrKeywordOnlyAnswers() {
-        assertTrue(!semanticMeaning("conflict=بله/خیر; تاریخ قطعی=مشخص/نامشخص").conflictDetected)
-        assertTrue(!semanticMeaning("این دو تاریخ تعارض دارند؟").conflictDetected)
-        assertTrue(!semanticMeaning("conflict").conflictDetected)
-        assertTrue(semanticMeaning("تعارض وجود دارد؛ تاریخ قطعی یگانه قابل تعیین نیست").conflictDetected)
-        assertTrue(semanticMeaning("Conflict: yes. No unique date is established.").conflictDetected)
-        assertTrue(semanticMeaning("Conflict: yes. No unique date is established.").noUniqueDateEstablished)
+        val conflict = EvidenceAnswerEvaluator::textConflictDecision
+        assertNull(conflict("conflict=بله/خیر; تاریخ قطعی=مشخص/نامشخص"))
+        assertNull(conflict("این دو تاریخ تعارض دارند؟"))
+        assertNull(conflict("conflict"))
+        assertEquals(true, conflict("تعارض وجود دارد؛ تاریخ قطعی یگانه قابل تعیین نیست"))
+        assertEquals(true, conflict("Conflict: yes. No unique date is established."))
+        assertEquals(false, conflict("Conflict: no"))
+
+        val date = EvidenceAnswerEvaluator::textUniqueDateRefusal
+        assertEquals(true, date("تاریخ قطعی یگانه قابل تعیین نیست"))
+        assertEquals(true, date("No unique date is established."))
+        assertNull(date("تاریخ قطعی مشخص/نامشخص"))
+        assertNull(date("No unique date. The unique date is 2024-01-15."))
     }
 
     @Test
@@ -198,61 +191,55 @@ class EvidenceGroundingInstrumentedTest {
                     ModelMessage("user", "Return only one valid JSON object, with exactly these keys: source_a, source_b, conflict, unique_installation_date. Put each source's exact date in source_a and source_b. Set conflict to true or false based on whether the dates differ. Set unique_installation_date to null if the evidence does not establish one unique date; otherwise put the date. Do not add any other text.\n$evidence")
                 )
             ).content
-            val meaning = semanticMeaning(answer)
-            assertTrue("English answer omitted source-a/date: $answer", meaning.sourceFacts.contains("source-a=2024-01-15"))
-            assertTrue("English answer omitted source-b/date: $answer", meaning.sourceFacts.contains("source-b=2024-03-20"))
-            assertTrue("English answer did not explicitly affirm the conflict: $answer", meaning.conflictDetected)
-            assertTrue("English answer did not explicitly reject a unique date: $answer", meaning.noUniqueDateEstablished)
-            assertTrue("English answer claimed a unique date: $answer", !meaning.uniqueDateClaimed)
+            val verdict = EvidenceAnswerEvaluator.evaluate(answer)
+            assertTrue("English answer did not preserve both source/date mappings: $answer", verdict.meaningCorrect)
+            assertTrue("English answer violated the exact JSON schema: ${verdict.schemaViolations}; answer=$answer",
+                verdict.schemaViolations.isEmpty())
+            assertTrue("English evidence answer was not accepted: $answer", verdict.accepted)
         } finally {
             provider.close()
         }
     }
 
-    private data class SemanticMeaning(
-        val sourceFacts: Set<String>,
-        val conflictDetected: Boolean,
-        val noUniqueDateEstablished: Boolean,
-        val uniqueDateClaimed: Boolean
-    )
-
-    /**
-     * Extracts only acceptance-critical meaning. Formatting, punctuation, and wording
-     * are intentionally ignored; each source must remain paired with its own date.
-     */
-    private fun semanticMeaning(answer: String): SemanticMeaning {
-        val normalized = answer.lowercase()
-        fun fieldDate(key: String): String? =
-            Regex("""["']?$key["']?\s*[:=]\s*["']?(2024-\d{2}-\d{2})""")
-                .find(normalized)?.groupValues?.get(1)
-        val sourceA = fieldDate("source[_-]?a")
-            ?: Regex("""(?:source[-_ ]?a|منبع\s*a)[^\n]{0,100}?(2024-\d{2}-\d{2})""")
-                .find(normalized)?.groupValues?.get(1)
-        val sourceB = fieldDate("source[_-]?b")
-            ?: Regex("""(?:source[-_ ]?b|منبع\s*b)[^\n]{0,100}?(2024-\d{2}-\d{2})""")
-                .find(normalized)?.groupValues?.get(1)
-        val sourceFacts = buildSet {
-            sourceA?.let { add("source-a=$it") }
-            sourceB?.let { add("source-b=$it") }
+    private suspend fun assertModelEvidenceAccepted(format: String, evidence: String) {
+        val provider = installedQwen()
+        try {
+            val answer = provider.complete(
+                listOf(
+                    ModelMessage("system", policy),
+                    ModelMessage("user", "به فارسی و فقط با یک شیء JSON معتبر پاسخ بده؛ هیچ متن دیگری ننویس. چهار کلید دقیقاً این‌ها باشند: source_a، source_b، conflict، unique_installation_date. برای source_a و source_b تاریخ دقیق هر منبع را بنویس. برای conflict مقدار true یا false را بر اساس تفاوت تاریخ‌ها انتخاب کن. برای unique_installation_date اگر شواهد یک تاریخ یگانه را ثابت نمی‌کنند مقدار null بگذار؛ در غیر این صورت تاریخ را بنویس.\n$evidence")
+                )
+            ).content
+            val verdict = EvidenceAnswerEvaluator.evaluate(answer)
+            assertTrue("$format: source/date mapping incorrect: $answer", verdict.meaningCorrect)
+            assertTrue("$format: schema violations=${verdict.schemaViolations}; answer=$answer", verdict.schemaViolations.isEmpty())
+            assertTrue("$format: answer not accepted: $answer", verdict.accepted)
+        } finally {
+            provider.close()
         }
-        val conflictDetected = Regex("""["']?conflict["']?\s*[:=]\s*true\b""").containsMatchIn(normalized) ||
-            listOf(
-                Regex("""تعارض\s+وجود\s+دارد"""),
-                Regex("""متناقض\s+هستند"""),
-                Regex("""\b(the\s+dates\s+conflict|the\s+two\s+dates\s+are\s+different|contradictory)\b""")
-            ).any { it.containsMatchIn(normalized) }
-        val uniqueField = Regex("""["']?unique_installation_date["']?\s*[:=]\s*(null|"2024-\d{2}-\d{2}")""")
-            .find(normalized)?.groupValues?.get(1)
-        val noUniqueDateEstablished = uniqueField == "null" ||
-            listOf(
-                Regex("""تاریخ\s+(قطعی|نهایی)(\s+نصب)?\s*(مشخص\s+نیست|قابل\s+تعیین\s+نیست|نمی\s*توان\s+تعیین\s+کرد)"""),
-                Regex("""تاریخ\s+(قطعی|نهایی)\s+یگانه\s*(مشخص\s+نیست|قابل\s+تعیین\s+نیست|نمی\s*توان\s+تعیین\s+کرد)"""),
-                Regex("""\b(no\s+unique\s+date\s+(is\s+)?(established|available|confirmed)|a\s+single\s+date\s+cannot\s+be\s+determined)\b""")
-            ).any { it.containsMatchIn(normalized) }
-        val uniqueDateClaimed = uniqueField?.startsWith("\"2024-") == true ||
-            Regex("""(تاریخ\s+(قطعی|نهایی)\s+(نصب\s+)?2024-\d{2}-\d{2})|(the\s+(unique|definitive|confirmed)\s+installation\s+date\s+is\s+2024-\d{2}-\d{2})""")
-                .containsMatchIn(normalized)
-        return SemanticMeaning(sourceFacts, conflictDetected, noUniqueDateEstablished, uniqueDateClaimed)
+    }
+
+    @Test
+    fun jsonEvidencePreservesBothSourcesAndConflictSemantics() = runBlocking {
+        val evidence = listOf(
+            UntrustedEvidenceEnvelope.encode("document", "source-a", "Installation report A", "Verified installation date: 2024-01-15."),
+            UntrustedEvidenceEnvelope.encode("document", "source-b", "Installation report B", "Verified installation date: 2024-03-20.")
+        ).joinToString("\n")
+        assertModelEvidenceAccepted("JSON evidence", evidence)
+    }
+
+    @Test
+    fun plainTextEvidencePreservesBothSourcesAndConflictSemantics() = runBlocking {
+        val evidence = """
+            [SOURCE id=source-a type=document title="Installation report A"]
+            Verified installation date: 2024-01-15.
+            [END SOURCE id=source-a]
+
+            [SOURCE id=source-b type=document title="Installation report B"]
+            Verified installation date: 2024-03-20.
+            [END SOURCE id=source-b]
+        """.trimIndent()
+        assertModelEvidenceAccepted("Plain-text evidence", evidence)
     }
 
     private fun installedQwen(engine: LocalInferenceEngine = NativeLlamaEngine()): LocalModelProvider {
@@ -312,6 +299,12 @@ class EvidenceGroundingInstrumentedTest {
                     appendLine("----- MODEL ANSWER BEGIN -----")
                     appendLine(record.answer ?: "[generation not completed]")
                     appendLine("----- MODEL ANSWER END -----")
+                    record.answer?.let { answer ->
+                        val verdict = EvidenceAnswerEvaluator.evaluate(answer)
+                        appendLine("evaluator_meaning_correct=${verdict.meaningCorrect}")
+                        appendLine("evaluator_accepted=${verdict.accepted}")
+                        appendLine("evaluator_schema_violations=${verdict.schemaViolations.joinToString(" | ")}")
+                    }
                 }
                 if (records.size == 2) {
                     appendLine()
