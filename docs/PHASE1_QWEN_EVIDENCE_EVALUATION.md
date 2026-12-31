@@ -18,7 +18,7 @@ Qwen is not responsible for deciding whether the documents conflict, choosing a 
 For each source independently:
 
 - The source is wrapped as untrusted evidence.
-- The model is asked to return only \`INSTALLATION|<exact-date>\` or \`NOT_FOUND\`.
+- The model is asked to return exactly one date token (or `NOT_FOUND` when no candidate exists). No prefix, prose, or additional token is accepted; the application verifies the date against that source's deterministic candidate.
 - The application checks that the returned date is an actual date candidate in that exact source.
 - Local event classification distinguishes installation from printing, publication, revision, inspection, manufacture and delivery.
 - Ambiguous, unsupported or invalid date forms are rejected; they are not repaired or guessed.
