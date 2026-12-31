@@ -28,7 +28,7 @@ class SourceDateComparisonTest {
     }
     @Test fun equivalentJalaliAndGregorianDatesAgreeAndKeepOriginalSpelling() {
         val result = run(listOf(source("g", "Installation date: 2024-01-15."), source("j", "تاریخ نصب: ۱۴۰۲/۱۰/۲۵")),
-            "2024-01-15", "۱۴۰۲/۱۰/۲۵")
+            "2024-01-15", "2024-01-15")
         assertEquals(DateDecision.AGREEMENT, result.decision)
         assertEquals("2024-01-15", result.agreedNormalizedDate)
         assertEquals(listOf("2024-01-15", "۱۴۰۲/۱۰/۲۵"), result.sources.map { it.date })
@@ -36,7 +36,7 @@ class SourceDateComparisonTest {
     }
     @Test fun jalaliDatesNormalizeBeforeConflictComparison() {
         val result = run(listOf(source("a", "تاریخ نصب: ۱۴۰۲/۱۰/۲۵"), source("b", "تاریخ نصب: ۱۴۰۳/۰۱/۰۱")),
-            "۱۴۰۲/۱۰/۲۵", "۱۴۰۳/۰۱/۰۱")
+            "2024-01-15", "2024-03-20")
         assertEquals(DateDecision.CONFLICT, result.decision)
         assertEquals(listOf("2024-01-15", "2024-03-20"), result.sources.map { it.normalizedDate })
     }
@@ -48,6 +48,24 @@ class SourceDateComparisonTest {
     @Test fun printRevisionAndDeliveryDatesAreNotInstallationDates() {
         assertEquals(DateDecision.NOT_FOUND, run(listOf(source("a",
             "Manual printed on 2020-05-01. Revision date: 2024-01-15. Delivery date: 2024-02-01."))).decision)
+    }
+
+    @Test fun installationCueDoesNotCaptureNextSentenceInspectionDate() {
+        val result = run(listOf(source("a",
+            "Verified installation date: 2024-03-20. Next inspection 2025-03-20.")), "2024-03-20")
+        assertEquals(DateDecision.AGREEMENT, result.decision)
+        assertEquals("2024-03-20", result.sources.single().date)
+        assertEquals(DateEventType.INSTALLATION, result.sources.single().eventType)
+    }
+
+    @Test fun jalaliCandidateIsProvidedToModelInNormalizedGregorianForm() = runBlocking {
+        val provider = Scripted("2024-03-20")
+        val result = SourceDateComparison(provider).compare("What is the installation date?",
+            listOf(source("j", "تاریخ نصب: ۱۴۰۳/۰۱/۰۱")))
+        assertEquals(DateDecision.AGREEMENT, result.decision)
+        assertEquals("۱۴۰۳/۰۱/۰۱", result.sources.single().date)
+        assertTrue(provider.prompts.single().contains("Candidate date as written: ۱۴۰۳/۰۱/۰۱"))
+        assertTrue(provider.prompts.single().contains("Candidate date normalized to Gregorian ISO: 2024-03-20"))
     }
 
     @Test fun unsupportedPersianMonthNameDateIsNotReportedAsNotFound() {
