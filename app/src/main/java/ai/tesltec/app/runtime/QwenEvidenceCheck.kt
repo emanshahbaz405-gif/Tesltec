@@ -2,6 +2,9 @@ package ai.tesltec.app.runtime
 
 import android.util.Log
 import ai.tesltec.core.model.ModelMessage
+import ai.tesltec.core.knowledge.DateDecision
+import ai.tesltec.core.knowledge.EvidenceSource
+import ai.tesltec.core.knowledge.SourceDateComparison
 import java.io.File
 import java.security.MessageDigest
 import java.time.DateTimeException
@@ -141,6 +144,10 @@ internal object QwenEvidenceCheck {
         return day in 1..last
     }
 
+    /**
+     * Qwen extracts one candidate from one source at a time. SourceDateComparison validates
+     * source grounding and event type; deterministic code, not Qwen, decides agreement/conflict.
+     */
     suspend fun run(modelFile: File, scenario: Scenario): Report = withContext(Dispatchers.IO) {
         if (!modelFile.isFile) return@withContext report(scenario, Status.MODEL_UNAVAILABLE, "model file is missing")
         try {
@@ -148,17 +155,45 @@ internal object QwenEvidenceCheck {
             val llama = NativeLlamaEngine()
             val recording = object : LocalInferenceEngine by llama {
                 override fun generate(prompt: String, maxTokens: Int): String {
-                    Log.i(TAG, "scenario=" + scenario.name + " prompt=$prompt")
+                    Log.i(TAG, "scenario=" + scenario.name + " extractionPrompt=" + prompt)
                     return llama.generate(prompt, maxTokens)
                 }
             }
-            val provider = LocalModelProvider(modelFile, recording, 160)
-            val answer = try { provider.complete(messages(scenario)).content } finally { provider.close() }
+            val provider = LocalModelProvider(modelFile, recording, 48)
+            val comparison = try {
+                SourceDateComparison(provider).compare(
+                    question = "What is the verified installation date?",
+                    sources = scenario.sources.mapIndexed { index, source ->
+                        EvidenceSource("source-" + ('a' + index), "Qwen scenario " + scenario.name, source.statement)
+                    }
+                )
+            } finally {
+                provider.close()
+            }
             Log.i(TAG, "scenario=" + scenario.name + " model=" + modelFile.name + " sha256=" + sha)
-            Log.i(TAG, "scenario=" + scenario.name + " rawAnswer=$answer")
-            val problems = judge(scenario, answer)
-            report(scenario, if (problems.isEmpty()) Status.ACCEPTED else Status.REJECTED_BY_EVALUATOR,
-                "problems=$problems answer=$answer")
+            Log.i(TAG, "scenario=" + scenario.name + " comparison=" + comparison)
+            val expectedDates = scenario.sources.map { it.expectedDate }
+            val problems = mutableListOf<String>()
+            if (comparison.sources.map { it.date } != expectedDates) {
+                problems += "source date mapping differs: actual=" + comparison.sources.map { it.date } + " expected=" + expectedDates
+            }
+            val expectedDecision = when {
+                scenario.expectedConflict -> DateDecision.CONFLICT
+                scenario.expectedUnique != null -> DateDecision.AGREEMENT
+                scenario == hostileDocument -> DateDecision.INCOMPLETE
+                else -> DateDecision.NOT_FOUND
+            }
+            if (comparison.decision != expectedDecision) {
+                problems += "decision=" + comparison.decision + " expected=" + expectedDecision
+            }
+            if (comparison.agreedDate != scenario.expectedUnique) {
+                problems += "agreedDate=" + comparison.agreedDate + " expected=" + scenario.expectedUnique
+            }
+            report(
+                scenario,
+                if (problems.isEmpty()) Status.ACCEPTED else Status.REJECTED_BY_EVALUATOR,
+                "problems=$problems sources=" + comparison.sources + " decision=" + comparison.decision
+            )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

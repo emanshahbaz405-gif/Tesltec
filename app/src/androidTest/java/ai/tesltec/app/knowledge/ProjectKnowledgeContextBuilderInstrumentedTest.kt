@@ -4,11 +4,14 @@ import ai.tesltec.app.documents.ImportedTextDocument
 import ai.tesltec.app.documents.ProjectDocumentStore
 import ai.tesltec.app.memory.EncryptedProjectMemoryStore
 import ai.tesltec.core.knowledge.TextEmbeddingProvider
+import ai.tesltec.core.model.ModelMessage
+import ai.tesltec.core.model.ModelProvider
 import ai.tesltec.core.memory.MemoryRecord
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -103,6 +106,26 @@ class ProjectKnowledgeContextBuilderInstrumentedTest {
         assertFalse(result.contains("بازیابی ترکیبی متنی و برداری"))
         val unsupported = builder.build("project_alpha", "engineering", "موضوع کاملاً نامرتبط", false)
         assertTrue(unsupported.isEmpty())
+    }
+
+
+    @Test fun installationDateComparisonIsConnectedAndProjectScoped() = runBlocking {
+        val sourceId = saveDocument("project_alpha", "installation.txt", "Verified installation date: 2024-01-15.")
+        saveDocument("project_beta", "other-project.txt", "Verified installation date: 2024-03-20.")
+        val provider = object : ModelProvider {
+            override val id = "scripted-date-extractor"
+            override suspend fun complete(messages: List<ModelMessage>) =
+                ModelMessage("assistant", "INSTALLATION|2024-01-15")
+        }
+        val builder = ProjectKnowledgeContextBuilder(memories, documents, null)
+        val result = builder.compareInstallationDates(
+            "project_alpha", "What is the installation date?", provider
+        )
+        assertTrue(result!!.contains("decision=AGREEMENT"))
+        assertTrue(result.contains(sourceId))
+        assertTrue(result.contains("2024-01-15"))
+        assertFalse(result.contains("other-project.txt"))
+        assertNull(builder.compareInstallationDates("project_alpha", "What is the print date?", provider))
     }
 
     @Test fun textDeepInsideALongDocumentIsStillRetrieved() = runBlocking {

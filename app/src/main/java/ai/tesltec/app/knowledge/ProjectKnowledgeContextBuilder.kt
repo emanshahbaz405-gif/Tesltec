@@ -2,6 +2,11 @@ package ai.tesltec.app.knowledge
 
 import ai.tesltec.app.documents.ProjectDocumentStore
 import ai.tesltec.app.memory.EncryptedProjectMemoryStore
+import ai.tesltec.core.knowledge.DateComparisonResult
+import ai.tesltec.core.knowledge.DateDecision
+import ai.tesltec.core.knowledge.EvidenceSource
+import ai.tesltec.core.knowledge.SourceDateComparison
+import ai.tesltec.core.model.ModelProvider
 import ai.tesltec.core.knowledge.DocumentChunker
 import ai.tesltec.core.knowledge.HybridKnowledgeRanker
 import ai.tesltec.core.knowledge.KnowledgeCandidate
@@ -125,7 +130,58 @@ class ProjectKnowledgeContextBuilder(
             "\n--- پایان شواهد پروژه ---\n"
     }
 
+
+    /**
+     * Runs the deterministic installation-date evidence path only for explicit installation-date
+     * questions. Documents remain scoped to the requested project; more than eight candidate
+     * documents are reported as INCOMPLETE rather than silently discarded.
+     */
+    suspend fun compareInstallationDates(projectId: String, question: String, provider: ModelProvider): String? {
+        if (!SourceDateComparison.isInstallationDateQuestion(question)) return null
+        return withContext(Dispatchers.IO) {
+            val documents = documentStore.listProject(projectId, 100)
+            val candidates = documents.filter { DATE_YEAR_TOKEN.containsMatchIn(it.extractedText) }
+            if (candidates.isEmpty()) {
+                return@withContext """
+                    --- نتیجهٔ ممیزی تاریخ نصب ---
+                    وضعیت قطعی: NOT_FOUND
+                    در اسناد ثبت‌شدهٔ این پروژه تاریخ عددی پشتیبانی‌شده‌ای برای بررسی پیدا نشد.
+                    این نتیجه به معنی نبود هر نوع تاریخ با قالب نوشتاری یا تصویریِ استخراج‌نشده نیست.
+                    --- پایان ممیزی تاریخ نصب ---
+                """.trimIndent()
+            }
+            val selected = candidates.take(SourceDateComparison.MAX_SOURCES)
+            val result = SourceDateComparison(provider).compare(
+                question = question,
+                sources = selected.map { EvidenceSource(it.id, it.displayName, it.extractedText) },
+                omittedSourceCount = (candidates.size - selected.size).coerceAtLeast(0)
+            )
+            formatDateComparison(result)
+        }
+    }
+
+    private fun formatDateComparison(result: DateComparisonResult): String = buildString {
+        appendLine("--- نتیجهٔ مستقل و قطعیِ مقایسهٔ تاریخ نصب ---")
+        appendLine("decision=" + result.decision.name)
+        appendLine("قاعده: فقط تاریخ‌هایی مقایسه شده‌اند که نوع رویداد آن‌ها در متن همان سند به‌صورت محلی به نصب نسبت داده شده است.")
+        result.sources.forEach { source ->
+            appendLine("source_id=" + source.sourceId + "; status=" + source.status.name + "; event=" + source.eventType.name)
+            source.date?.let { appendLine("source_date=" + it + "; normalized_gregorian=" + source.normalizedDate) }
+            source.evidence?.let { appendLine("source_evidence=" + it.replace('\n', ' ').take(320)) }
+        }
+        if (result.omittedSourceCount > 0) appendLine("omitted_sources=" + result.omittedSourceCount)
+        when (result.decision) {
+            DateDecision.AGREEMENT -> appendLine("نتیجه: تاریخ‌های معتبر پس از نرمال‌سازی برابرند؛ تاریخ اصلی هر منبع حفظ شده است. مقدار معیار میلادی: " + result.agreedNormalizedDate)
+            DateDecision.CONFLICT -> appendLine("نتیجه: تعارض قطعی؛ دست‌کم دو تاریخ نصب معتبر پس از نرمال‌سازی متفاوت‌اند. هیچ منبعی برنده اعلام نمی‌شود.")
+            DateDecision.INCOMPLETE -> appendLine("نتیجه: شواهد ناقص یا مبهم است؛ از اعلام توافق یا تعارض قطعی خودداری کن.")
+            DateDecision.NOT_FOUND -> appendLine("نتیجه: تاریخ نصب معتبر در منابع بررسی‌شده پیدا نشد.")
+        }
+        appendLine("این نتیجهٔ محاسبه‌شده را به متن آزاد مدل واگذار نکن و وضعیت آن را تغییر نده.")
+        appendLine("--- پایان ممیزی تاریخ نصب ---")
+    }
+
     private companion object {
+        val DATE_YEAR_TOKEN = Regex("(?<![\\p{Nd}])[\\p{Nd}]{4}(?![\\p{Nd}])")
         const val MAX_DOCUMENT_CHUNKS = 160
         const val MAX_SCANNED_CHUNKS = 2_500
         const val MAX_CHUNKS_PER_DOCUMENT = 24

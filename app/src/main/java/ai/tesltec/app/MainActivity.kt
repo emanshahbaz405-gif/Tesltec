@@ -1339,11 +1339,6 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     val selectedProfile = assistantProfiles.firstOrNull { it.id == assistantId.value }
                                         ?: assistantProfiles.first { it.id == "general" }
                                     val prior = conversations.getMessages(activeConversationId)
-                                    val memoryContext = withContext(Dispatchers.IO) {
-                                        knowledgeContext.build(
-                                            activeProjectId.value, selectedProfile.id, text, memoryEnabled.value
-                                        )
-                                    }
                                     val modelClient: ModelProvider = if (localModelEnabled.value) {
                                         localModelProvider.value ?: LocalModelProvider(localModelRepository.modelFile)
                                             .also { localModelProvider.value = it }
@@ -1356,6 +1351,16 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         ),
                                         vault
                                     )
+                                    val baseMemoryContext = withContext(Dispatchers.IO) {
+                                        knowledgeContext.build(
+                                            activeProjectId.value, selectedProfile.id, text, memoryEnabled.value
+                                        )
+                                    }
+                                    val installationDateContext = knowledgeContext.compareInstallationDates(
+                                        activeProjectId.value, text, modelClient
+                                    ).orEmpty()
+                                    val memoryContext = baseMemoryContext +
+                                        if (installationDateContext.isBlank()) "" else "\n\n" + installationDateContext
                                     assistantMessageId = "stream-${System.nanoTime()}"
                                     messages.add(StoredChatMessage(assistantMessageId!!, activeConversationId, "assistant", "", System.currentTimeMillis()))
                                     val answerContent = if (autoCoordinate.value) {
@@ -1408,7 +1413,7 @@ schemaVersion=1، projectId دقیقاً "${activeProjectId.value}"، intent ر�
                                             val handoff = assistantCoordinator.contextFor(item, plan, outputs)
                                             val specialistKnowledge = knowledgeContext.build(
                                                 activeProjectId.value, specialist.id, text, memoryEnabled.value
-                                            )
+                                            ) + if (installationDateContext.isBlank()) "" else "\n\n" + installationDateContext
                                             val taskPrompt = listOf(ModelMessage("system", specialist.systemPrompt + specialistKnowledge + "\n\nوظیفه تخصصی:\n" + item.objective + handoff)) +
                                                 prior.map { ModelMessage(it.role, it.content) }
                                             val taskResult = modelClient.stream(taskPrompt) { }
@@ -1430,7 +1435,7 @@ schemaVersion=1، projectId دقیقاً "${activeProjectId.value}"، intent ر�
                                         val synthesisContext = assistantCoordinator.contextFor(synthesisItem, plan, outputs)
                                         val synthesisKnowledge = knowledgeContext.build(
                                             activeProjectId.value, generalProfile.id, text, memoryEnabled.value
-                                        )
+                                        ) + if (installationDateContext.isBlank()) "" else "\n\n" + installationDateContext
                                         val finalPrompt = listOf(ModelMessage("system", generalProfile.systemPrompt + synthesisKnowledge + assistantToolInstructions(activeProjectId.value, toolRegistry.list()) + "\n\nپاسخ نهایی را با تلفیق نتایج زیر تهیه کن؛ اختلاف‌ها و عدم‌قطعیت‌ها را حفظ کن." + synthesisContext)) +
                                             prior.map { ModelMessage(it.role, it.content) }
                                         val finalAnswer = modelClient.stream(finalPrompt) { chunk ->
