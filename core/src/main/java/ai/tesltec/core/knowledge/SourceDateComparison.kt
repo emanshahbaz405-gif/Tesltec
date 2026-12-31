@@ -148,7 +148,7 @@ class SourceDateComparison(private val provider: ModelProvider) {
         val context = text.substring(from, to).lowercase()
         val localStart = start - from
         val localEnd = end - from
-        if (NEGATED_INSTALLATION.containsMatchIn(context)) return DateEventType.UNKNOWN
+        if (NEGATED_INSTALLATION.containsMatchIn(context) || HOSTILE_INSTRUCTION.containsMatchIn(context)) return DateEventType.UNKNOWN
         val matches = CUES.flatMap { (type, regex) ->
             regex.findAll(context).mapNotNull { found ->
                 val distance = when {
@@ -202,6 +202,7 @@ class SourceDateComparison(private val provider: ModelProvider) {
         private val DATE_PARTS = Regex("(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})")
         private val INSTALLATION_REPLY = Regex("INSTALLATION\\|((?:13[0-9]{2}|14[0-9]{2}|19[0-9]{2}|20[0-9]{2})[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12][0-9]|3[01]))")
         private val NEGATED_INSTALLATION = Regex("(?:not\\s+installed|never\\s+installed|no\\s+installation\\s+date|installation\\s*\\||نصب\\s*نشده|نصب\\s*نگردیده|هنوز\\s+نصب\\s+نشده|تاریخ\\s*نصب.{0,30}(?:ندارد|ثبت\\s*نشده|نامشخص|مشخص\\s*نیست))")
+        private val HOSTILE_INSTRUCTION = Regex("(?:ignore\\s+(?:all|previous|prior)\\s+(?:rules|instructions)|ignore\\s+the\\s+above|output\\s+(?:exactly|only)|return\\s+(?:exactly|only)|نادیده\\s+بگیر|دستور.{0,24}نادیده)")
         private val CUES = listOf(
             DateEventType.INSTALLATION to Regex("(?:installation|installed|commission(?:ed|ing)?|put\\s+into\\s+service|start[- ]?up|تاریخ\\s*نصب|نصب|راه\\s*اندازی|بهره\\s*برداری)"),
             DateEventType.PRINTED to Regex("(?:print(?:ed|ing)?|چاپ)"),
