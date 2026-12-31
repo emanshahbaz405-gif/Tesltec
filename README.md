@@ -23,15 +23,15 @@ This is an in-progress engineering project, not a release-ready APK. The authori
 
 ## Current validation
 
-The latest successful validation is [GitHub Actions run 328](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/51796727700), on commit `d82f5d060494b418d11107db0039fbf2a3ee3897` on `main` (2026-12-25).
+The current \`main\` baseline is commit \`9e1ceb6fb6a66224c6022df7f1130a6a13406ec4\` (2026-12-31).
 
-- Repository health check, pinned Aether ARM64 asset verification, and native llama.cpp compilation for ARM64/x86_64 passed.
-- Aggregate `:core:testDebugUnitTest`, `:tools:testDebugUnitTest` and `:app:testDebugUnitTest` passed.
-- KVM access was enabled and verified on the GitHub-hosted runner; the API 36 x86_64 emulator booted successfully.
-- Instrumentation passed for `EncryptedProjectMemoryStoreInstrumentedTest`, `AssistantRunStoreInstrumentedTest`, `ToolAuditStoreInstrumentedTest`, `ProjectDocumentStoreInstrumentedTest`, `PdfDocumentImporterInstrumentedTest`, `DocxDocumentImporterInstrumentedTest` and `XlsxDocumentImporterInstrumentedTest`. PDF coverage includes offline Persian/English OCR of scanned pages, selectable text, mixed pages and corrupt-file rejection.
-- This validates the selected persistence, encryption, audit, document-import and OCR tests in the emulator. It does not validate ARM64 PRoot/Alpine/Node execution or local llama.cpp inference on a physical phone.
-- Physical ARM64 Runtime acceptance remains outstanding.
-- APK packaging is intentionally omitted from routine CI. Instrumentation builds temporary test APKs internally, but no release APK artifact is produced or published.
+- [Qwen inference and evidence acceptance run 52969607334](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/52969607334): **failed**. Four semantic date-conflict aggregation scenarios remained incorrect.
+- [Android validation run 52969607289](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/52969607289): **failed** at the Qwen evidence acceptance gate; the failure is not evidence that all Android subsystems failed.
+- [Private-storage smoke run 52969607245](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/52969607245): **passed**.
+- Existing CI includes ARM64 and emulator native compilation, unit tests, and selected emulator instrumentation. It does not prove local inference or Alpine/PRoot runtime acceptance on the POCO M4 Pro.
+- Routine APK packaging remains disabled. No release APK is implied by these runs.
+
+The reproducible dependency, SQLite migration, test inventory and file-level plan are documented in [the 2026-12-31 baseline audit](docs/BASELINE_AND_DEPENDENCY_AUDIT_2026-12-31.md). The current implementation status is maintained in [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ## Modules
 

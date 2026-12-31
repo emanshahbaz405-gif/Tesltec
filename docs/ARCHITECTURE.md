@@ -1,39 +1,38 @@
-# Tesltec — Initial Android Architecture
+# Tesltec — Android Architecture
 
 ## Product boundary
-Tesltec is a new Android-first application. Aether is an upstream reference and a selective source of reusable code. This project is not a rename or fork of Aether.
+Tesltec is an independent Android-first, Persian-first personal AI assistant. Local inference is the default path; cloud providers are optional adapters. Project memory and document knowledge remain owned by Tesltec.
 
-## Layers
-1. Presentation: Jetpack Compose screens and navigation.
-2. Orchestration: routes user requests to specialist agents and tracks execution.
-3. Core: provider-neutral agent contracts, model abstraction, memory, tasks and approval policy.
-4. Tools: typed tool registry and permission-aware adapters.
-5. Data: Room repositories, encrypted credential references and project-scoped memory (to be implemented).
-6. Integrations: model APIs, GitHub, documents, web and MCP (to be implemented).
+## Implemented module boundaries
+1. **Presentation / app:** Jetpack Compose UI, MainActivity composition root, provider selection, conversation flow and current orchestration entry point.
+2. **App services / persistence:** SQLiteOpenHelper stores for conversations, documents, project memory, assistant runs, tasks, tool audit and assistant profiles; Android Keystore-backed encryption for protected payloads and credentials.
+3. **Knowledge:** document importers (TXT/Markdown, PDF with Persian/English OCR, DOCX, XLSX), chunking, hybrid/lexical ranking, project-scoped context and untrusted-evidence envelopes.
+4. **Core:** provider-neutral ModelProvider, HTTP provider adapters, coordinator/parser contracts, knowledge algorithms, approval policy, MCP HTTP and connector protocols.
+5. **Tools:** typed tool descriptors, ToolRegistry, approval gate, audit lifecycle and project-bound adapters.
+6. **Runtime:** local Qwen/llama.cpp JNI, E5 embeddings, ARM64 PRoot/Alpine preparation and Pi bridge protocol foundations.
 
-## Initial Android decisions
-- Kotlin + Jetpack Compose.
-- minSdk 26; targetSdk 35 baseline; update target before public release.
-- Java 17.
-- Room for persistent data; DataStore for preferences.
-- Android Keystore for encryption keys; do not store provider secrets in source or BuildConfig.
-- HTTPS only; cleartext traffic disabled; backup disabled until sensitive-data backup policy is designed.
-- Accessibility automation is not enabled in the initial scaffold. Add only after explicit user consent, clear disclosures and a constrained action policy.
+## Runtime and provider principles
+- Local Qwen is the first-choice runtime for ordinary chat; no API key is required for local inference.
+- OpenAI, Anthropic, Gemini and OpenAI-compatible adapters remain optional.
+- Providers must be replaceable without changing memory, document, conversation or project formats.
+- The current ModelProvider response contract is text-oriented. Native structured tool-call blocks and common provider capability negotiation remain planned.
+- The current multi-assistant orchestration is initiated from MainActivity; AssistantCoordinator plans/records/handoffs but does not itself call models or execute tools.
 
-## Agent model
-A single orchestrator coordinates specialist agents. Each tool call carries a project context and a permission/risk classification. Sensitive and destructive operations pause for user approval. Agent outputs are not treated as trusted instructions.
+## Persistence and migration
+Persistence currently uses Android SQLiteOpenHelper, not Room. Database DDL and migrations live in Kotlin store classes. The 2026-12-31 baseline audit lists all seven databases, their versions and upgrade paths. A schema change requires an explicit migration and upgrade test; encrypted payload changes must preserve authenticated associated data and existing records.
 
-## Memory model
-Memory records are scoped by project and category, carry sensitivity metadata, and are retrieved only when the active agent has permission. Global memory must not imply unrestricted cross-project access.
+## Trust boundaries
+- Imported documents, retrieved memory, MCP metadata and model output are untrusted.
+- Model-produced tool requests are proposals only. ToolRegistry and the user approval gate remain the execution authority.
+- Conflicting or incomplete evidence must not be collapsed into a single asserted fact.
+- Sensitive project memory and documents remain project-scoped and encrypted at rest.
 
-## Provider model
-A provider-neutral interface allows multiple model backends. Credentials are stored via Android Keystore-backed encrypted storage. For a future multi-user service, move provider credentials behind a backend gateway rather than embedding shared keys in APKs.
+## Aether reuse and licensing
+Aether is an upstream reference, not the identity or ownership boundary of Tesltec. Reused components must retain exact provenance, license and notices. Preserve GPL-3.0 obligations and THIRD_PARTY_NOTICES.md.
 
-## Aether reuse policy
-Reuse is allowed selectively where technically appropriate, but each source file and transitive dependency must be tracked with its exact license and upstream revision. The Aether repository is GPL-3.0. Private experimentation is distinct from distributing a derivative APK; distribution requires GPL compliance for covered derivative components. Keep notices and corresponding source where required. Do not remove upstream copyright or license headers.
-
-## Deferred
-- Node/Alpine/Termux runtime until a concrete need is proven.
-- Broad Accessibility automation.
-- iOS, Windows, macOS and Web clients until Android is complete.
-- Public accounts, subscriptions and commercial billing.
+## Deferred / acceptance gates
+- Physical-device local inference and PRoot/Alpine acceptance on POCO M4 Pro.
+- Operational Pi Bridge transport until physical ARM64 runtime acceptance.
+- Full independent Workflow Engine and complete MCP/tool-loop integration.
+- Adaptive multi-page UI and final accessibility review.
+- Release APK until all acceptance gates pass and signing certificate matches the installed baseline.
