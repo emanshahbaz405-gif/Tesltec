@@ -35,6 +35,18 @@ class QwenEvidenceContractTest {
         ).forEach { assertFalse(it, accepted(it)) }
     }
 
+    @Test fun promptUsesValidJsonNullAndBooleanTokens() {
+        val messages = QwenEvidenceCheck.messages(QwenEvidenceCheck.conflictEnglish)
+        val prompt = messages.joinToString("\\n") { it.content }
+        assertTrue(prompt.contains("\\\"source_a\\\":null"))
+        assertTrue(prompt.contains("\\\"source_b\\\":null"))
+        assertTrue(prompt.contains("\\\"conflict\\\":false"))
+        assertTrue(prompt.contains("\\\"unique_installation_date\\\":null"))
+        assertFalse(prompt.contains("or null"))
+        assertTrue(prompt.contains("unquoted JSON null token"))
+        assertTrue(prompt.contains("at least two extracted non-null dates are different"))
+    }
+
     @Test fun agreementIsNotAConflict() {
         val answer =
             """{"source_a":"2024-01-15","source_b":"2024-01-15","conflict":false,"unique_installation_date":"2024-01-15"}"""
