@@ -55,7 +55,8 @@ class SourceDateComparisonTest {
         assertEquals(DateDecision.INCOMPLETE, result.decision)
         assertEquals(ExtractionStatus.REJECTED, result.sources.single().status)
     }
-\n    @Test fun dateWithoutEventCueIsIncompleteNotGuessed() {
+
+    @Test fun dateWithoutEventCueIsIncompleteNotGuessed() {
         val result = run(listOf(source("a", "The date is 2024-01-15.")))
         assertEquals(DateDecision.INCOMPLETE, result.decision)
         assertEquals(ExtractionStatus.REJECTED, result.sources.single().status)
@@ -101,7 +102,8 @@ class SourceDateComparisonTest {
         )
         assertEquals(DateDecision.INCOMPLETE, result.decision)
     }
-\n    @Test fun omittedSourcesMakeTheResultIncomplete() {
+
+    @Test fun omittedSourcesMakeTheResultIncomplete() {
         val result = runBlocking { SourceDateComparison(Scripted("INSTALLATION|2024-01-15")).compare(
             "Installation date?", listOf(source("a", "Installation date: 2024-01-15.")), omittedSourceCount = 1) }
         assertEquals(DateDecision.INCOMPLETE, result.decision)
