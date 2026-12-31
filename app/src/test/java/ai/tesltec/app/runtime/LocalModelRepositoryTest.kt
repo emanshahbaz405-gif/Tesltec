@@ -63,6 +63,38 @@ class LocalModelRepositoryTest {
         }
     }
 
+    @Test fun failedReplacementLeavesPreviouslyVerifiedModelAvailable() = runBlocking {
+        val installed = "previous verified model".toByteArray()
+        val repo = repository(installed)
+        repo.download()
+        val tampered = "replacement with wrong hash".toByteArray()
+        val failing = LocalModelRepository(
+            temporary.root, "https://unit.test/model", sha256(installed), installed.size.toLong(),
+            1, 10 * 1024 * 1024, { FakeConnection(it, tampered) }
+        )
+        try {
+            failing.download()
+            throw AssertionError("Expected replacement hash mismatch")
+        } catch (_: IllegalStateException) {
+            assertArrayEquals(installed, repo.modelFile.readBytes())
+            assertTrue(repo.isModelInstalled())
+            assertFalse(File(repo.modelFile.parentFile, "${LocalModelRepository.MODEL_FILE}.part").exists())
+        }
+    }
+
+    @Test fun interruptedReplacementRestoresThePreviouslyVerifiedModel() = runBlocking {
+        val installed = "previous verified model".toByteArray()
+        val repo = repository(installed)
+        repo.download()
+        val previous = File(repo.modelFile.parentFile, "${LocalModelRepository.MODEL_FILE}.previous")
+        assertTrue(repo.modelFile.renameTo(previous))
+        repo.modelFile.writeBytes("incomplete replacement".toByteArray())
+
+        assertTrue(repo.isModelInstalled())
+        assertArrayEquals(installed, repo.modelFile.readBytes())
+        assertFalse(previous.exists())
+    }
+
     private fun repository(bytes: ByteArray) = LocalModelRepository(
         temporary.root, "https://unit.test/model", sha256(bytes), bytes.size.toLong(),
         1, 10 * 1024 * 1024, { FakeConnection(it, bytes) }
