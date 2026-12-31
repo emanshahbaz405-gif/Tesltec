@@ -4,14 +4,14 @@
 **مخزن مرجع:** `emanshahbaz405-gif/Tesltec`  
 **شاخه مجاز توسعه:** `main`  
 **دامنه فعلی محصول:** Android فقط  
-**آخرین commit کد:** `0dbecb01cdf661c6fbcb72d0255b9f5936678ff3`
+**آخرین commit کد:** `8890a6a6b65b91b8f5d7efcc826c1e188b5c155d`
 
 **مرحله صفر — تکمیل‌شده:** ممیزی خط مبنا، وابستگی‌ها، مصرف‌کنندگان ModelProvider/AssistantCoordinator/ToolRegistry، هفت پایگاه SQLite، آزمون‌ها و شکاف‌ها در commit `4297ae533a88ffcf5b6289533c751769bf1db2a2` ثبت شده است.
 
 **مرحله یک — اصلاح و پذیرش مجدد در جریان:** استخراج تاریخ به‌صورت منبع‌به‌منبع، تشخیص رویداد، نرمال‌سازی شمسی/میلادی، حفظ متن و شاهد اصلی، تصمیم قطعی چهارحالته و اتصال به مسیر دانش پروژه پیاده‌سازی شده است. بررسی لاگ واقعی Qwen نشان داد مدل در بسیاری از نمونه‌ها تاریخ دقیق را بدون پیشوند `INSTALLATION|` برمی‌گرداند؛ قرارداد استخراج به «یک توکن تاریخ دقیق و بدون متن اضافه» اصلاح شد. اعتبارسنجی محلی همچنان تاریخ را با نامزد همان منبع تطبیق می‌دهد و خروجی مبهم/نثر را رد می‌کند. آزمون‌های CI جدید در حال اجرا هستند:
-- Android validation: [run 53034131706](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/53034131706) — pending.
-- Android private-storage smoke: [run 53034131667](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/53034131667) — pending.
-- Qwen evidence acceptance: [run 53034107956](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/53034107956) — pending.
+- Android validation: [run 53034381190](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/53034381190) — pending.
+- Android private-storage smoke: [run 53034381092](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/53034381092) — pending.
+- Qwen evidence acceptance: [run 53034381187](https://github.com/emanshahbaz405-gif/Tesltec/actions/runs/53034381187) — pending.
 
 **مرحله دو — زیرساخت provisioning پیاده‌سازی‌شده، پذیرش باز:** مسیر دانلود مدل محلی همچنان از فایل موقت، کنترل اندازه و SHA-256 استفاده می‌کند. جایگزینی اکنون مدل تأییدشدهٔ قبلی را تا اعتبارسنجی payload جدید نگه می‌دارد و بازیابی توقف فرایند بین جابه‌جایی فایل‌ها را انجام می‌دهد. آزمون‌های شکست جایگزینی و بازیابی نسخه قبلی افزوده شده‌اند. جزئیات در [گزارش مرحله دو](PHASE2_LOCAL_MODEL_PROVISIONING.md) ثبت شده است.
 
