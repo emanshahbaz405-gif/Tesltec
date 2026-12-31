@@ -57,7 +57,7 @@ These tests use scripted providers. They test application correctness without ru
 
 ### Real Qwen extraction tests
 
-\`app/src/androidTest/java/ai/tesltec/app/runtime/SourceDateComparisonQwenTest.kt\` runs the pinned Qwen model against independent English and Persian sources. The model only extracts a source-local candidate. The same deterministic validator and aggregator make the final decision.
+\`app/src/androidTest/java/ai/tesltec/app/runtime/SourceDateComparisonQwenTest.kt\` runs the pinned Qwen model against independent English and Persian sources. The model only extracts a source-local candidate using a date-only response format; the deterministic validator checks exact equality against the independently classified source candidate. The same deterministic validator and aggregator make the final decision.
 
 ### Legacy evidence-format tests retained
 
