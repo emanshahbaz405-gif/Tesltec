@@ -72,6 +72,14 @@ class SourceDateComparisonTest {
             .forEach { reply -> assertEquals(reply, DateDecision.INCOMPLETE,
                 run(listOf(source("a", "Installation date: 2024-01-15.")), reply).decision) }
     }
+
+    @Test fun rejectedExtractionRetainsRawCandidateAndEvidence() {
+        val result = run(listOf(source("a", "Installation date: 2024-01-15.")), "invalid reply")
+        assertEquals(DateDecision.INCOMPLETE, result.decision)
+        assertEquals("2024-01-15", result.sources.single().rawCandidateDate)
+        assertTrue(result.sources.single().evidence!!.contains("Installation date: 2024-01-15"))
+    }
+
     @Test fun multipleInstallationDatesInOneSourceAreAmbiguous() {
         assertEquals(DateDecision.INCOMPLETE,
             run(listOf(source("a", "Installed on 2024-01-15; reinstalled on 2024-03-20."))).decision)

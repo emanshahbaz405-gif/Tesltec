@@ -167,6 +167,7 @@ class ProjectKnowledgeContextBuilder(
         result.sources.forEach { source ->
             appendLine("source_id=" + source.sourceId + "; status=" + source.status.name + "; event=" + source.eventType.name)
             source.date?.let { appendLine("source_date=" + it + "; normalized_gregorian=" + source.normalizedDate) }
+            source.rawCandidateDate?.let { appendLine("raw_candidate_date=" + it) }
             source.evidence?.let { appendLine("source_evidence=" + it.replace('\n', ' ').take(320)) }
         }
         if (result.omittedSourceCount > 0) appendLine("omitted_sources=" + result.omittedSourceCount)

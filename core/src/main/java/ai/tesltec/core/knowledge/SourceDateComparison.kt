@@ -17,7 +17,9 @@ data class SourceExtraction(
     val rawReply: String,
     val normalizedDate: String? = null,
     val eventType: DateEventType = DateEventType.UNKNOWN,
-    val evidence: String? = null
+    val evidence: String? = null,
+    /** Raw date candidate retained even when validation rejects it. */
+    val rawCandidateDate: String? = null
 )
 enum class DateDecision { CONFLICT, AGREEMENT, INCOMPLETE, NOT_FOUND }
 
@@ -53,13 +55,24 @@ class SourceDateComparison(private val provider: ModelProvider) {
         val mentions = findDateMentions(source.content)
         if (mentions.isEmpty()) return if (POTENTIAL_DATE_TOKEN.containsMatchIn(asciiDigits(source.content))) rejected(source.id, "unsupported or invalid date format", DateEventType.UNKNOWN) else notFound(source.id)
         if (mentions.any { it.eventType == DateEventType.UNKNOWN }) {
-            return rejected(source.id, "ambiguous date event", DateEventType.UNKNOWN)
+            val ambiguous = mentions.first { it.eventType == DateEventType.UNKNOWN }
+            return rejected(source.id, "ambiguous date event", DateEventType.UNKNOWN,
+                evidence = excerpt(source.content, ambiguous.start, ambiguous.end), rawCandidateDate = ambiguous.raw)
         }
         val installation = mentions.filter { it.eventType == DateEventType.INSTALLATION }
-        if (installation.isEmpty()) return notFound(source.id, mentions.first().eventType)
-        if (installation.any { it.normalized == null }) return rejected(source.id, "invalid installation calendar date", DateEventType.INSTALLATION)
+        if (installation.isEmpty()) {
+            val other = mentions.first()
+            return notFound(source.id, other.eventType, other.raw, excerpt(source.content, other.start, other.end))
+        }
+        if (installation.any { it.normalized == null }) {
+            val invalid = installation.first { it.normalized == null }
+            return rejected(source.id, "invalid installation calendar date", DateEventType.INSTALLATION,
+                evidence = excerpt(source.content, invalid.start, invalid.end), rawCandidateDate = invalid.raw)
+        }
         if (installation.mapNotNull { it.normalized }.distinct().size != 1) {
-            return rejected(source.id, "multiple installation dates in one source", DateEventType.INSTALLATION)
+            val evidence = installation.joinToString("\n") { excerpt(source.content, it.start, it.end) }
+            return rejected(source.id, "multiple installation dates in one source", DateEventType.INSTALLATION,
+                evidence = evidence, rawCandidateDate = installation.first().raw)
         }
 
         val candidate = installation.first()
@@ -73,28 +86,41 @@ class SourceDateComparison(private val provider: ModelProvider) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            return rejected(source.id, "provider failure: " + error.javaClass.simpleName, DateEventType.INSTALLATION)
+            return rejected(source.id, "provider failure: " + error.javaClass.simpleName, DateEventType.INSTALLATION,
+                evidence = evidence, rawCandidateDate = candidate.raw)
         }
 
         val match = INSTALLATION_REPLY.matchEntire(asciiDigits(reply.trim()))
-            ?: return rejected(source.id, "malformed or ambiguous model reply", DateEventType.INSTALLATION, reply)
+            ?: return rejected(source.id, "malformed or ambiguous model reply", DateEventType.INSTALLATION, reply, evidence, candidate.raw)
         val modelDate = normalizeDate(match.groupValues[1])
-            ?: return rejected(source.id, "invalid calendar date from model", DateEventType.INSTALLATION, reply)
+            ?: return rejected(source.id, "invalid calendar date from model", DateEventType.INSTALLATION, reply, evidence, candidate.raw)
         if (modelDate != candidate.normalized) {
-            return rejected(source.id, "model date does not match exact source candidate", DateEventType.INSTALLATION, reply)
+            return rejected(source.id, "model date does not match exact source candidate", DateEventType.INSTALLATION, reply, evidence, candidate.raw)
         }
         return SourceExtraction(
             sourceId = source.id, status = ExtractionStatus.FOUND, date = candidate.raw,
             rawReply = reply, normalizedDate = candidate.normalized,
-            eventType = DateEventType.INSTALLATION, evidence = evidence
+            eventType = DateEventType.INSTALLATION, evidence = evidence, rawCandidateDate = candidate.raw
         )
     }
 
-    private fun notFound(sourceId: String, event: DateEventType = DateEventType.OTHER) =
-        SourceExtraction(sourceId, ExtractionStatus.NOT_FOUND, null, "NOT_FOUND", eventType = event)
+    private fun notFound(
+        sourceId: String,
+        event: DateEventType = DateEventType.OTHER,
+        rawCandidateDate: String? = null,
+        evidence: String? = null
+    ) = SourceExtraction(sourceId, ExtractionStatus.NOT_FOUND, null, "NOT_FOUND",
+        eventType = event, evidence = evidence, rawCandidateDate = rawCandidateDate)
 
-    private fun rejected(sourceId: String, reason: String, event: DateEventType, reply: String = reason) =
-        SourceExtraction(sourceId, ExtractionStatus.REJECTED, null, reply, eventType = event)
+    private fun rejected(
+        sourceId: String,
+        reason: String,
+        event: DateEventType,
+        reply: String = reason,
+        evidence: String? = null,
+        rawCandidateDate: String? = null
+    ) = SourceExtraction(sourceId, ExtractionStatus.REJECTED, null, reply,
+        eventType = event, evidence = evidence, rawCandidateDate = rawCandidateDate)
 
     private data class Mention(val raw: String, val normalized: String?, val start: Int, val end: Int, val eventType: DateEventType)
 

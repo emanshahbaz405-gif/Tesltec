@@ -22,7 +22,7 @@ For each source independently:
 - The application checks that the returned date is an actual date candidate in that exact source.
 - Local event classification distinguishes installation from printing, publication, revision, inspection, manufacture and delivery.
 - Ambiguous, unsupported or invalid date forms are rejected; they are not repaired or guessed.
-- The original date spelling and a short exact evidence excerpt are retained.
+- The original date spelling, raw candidate and a short exact evidence excerpt are retained for accepted and rejected candidates; a rejected candidate is never promoted to an accepted date.
 - Persian digits are normalized for parsing while the original source spelling remains unchanged.
 - Jalali dates are converted to a Gregorian comparison value; this value does not overwrite the source date.
 
