@@ -77,7 +77,7 @@ class SourceDateComparison(private val provider: ModelProvider) {
 
         val candidate = installation.first()
         val evidence = excerpt(source.content, candidate.start, candidate.end)
-        val envelope = UntrustedEvidenceEnvelope.encode("date_candidate", source.id, source.title, evidence)
+        val envelope = UntrustedEvidenceEnvelope.encode("document", source.id, source.title, evidence)
         val reply = try {
             provider.complete(listOf(
                 ModelMessage("system", SYSTEM),
