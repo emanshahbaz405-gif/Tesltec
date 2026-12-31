@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 python3 .github/scripts/extract-qwen-diagnostic.py --self-test
-RESULT_ROOT="\${RUNNER_TEMP}/qwen-test-results"
-LOG_ROOT="\${RUNNER_TEMP}/qwen-test-logs"
+RESULT_ROOT="${RUNNER_TEMP}/qwen-test-results"
+LOG_ROOT="${RUNNER_TEMP}/qwen-test-logs"
 mkdir -p "$RESULT_ROOT" "$LOG_ROOT"
 
 # The preceding Android instrumentation suite may remove the target package.
 # Reinstall the already-built debug APK once, then provision Qwen.
-APK="\${GITHUB_WORKSPACE}/app/build/outputs/apk/debug/app-debug.apk"
+APK="${GITHUB_WORKSPACE}/app/build/outputs/apk/debug/app-debug.apk"
 test -s "$APK"
 adb install -r "$APK"
 adb shell pm path ai.tesltec.app
 
-MODEL_SOURCE="\${RUNNER_TEMP}/qwen-model/Qwen3-0.6B-Q4_0.gguf"
+MODEL_SOURCE="${RUNNER_TEMP}/qwen-model/Qwen3-0.6B-Q4_0.gguf"
 MODEL_SHA256="da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
 test -s "$MODEL_SOURCE"
 echo "$MODEL_SHA256  $MODEL_SOURCE" | sha256sum --check -
@@ -27,7 +27,7 @@ expected_size="$(stat -c '%s' "$MODEL_SOURCE")"
 device_size_output="$(timeout 120s adb shell run-as ai.tesltec.app toybox wc -c "$DEVICE_MODEL" | tr -d '\r')"
 device_size="$(printf '%s\n' "$device_size_output" | awk 'NR==1 {print $1}')"
 device_sha_output="$(timeout 120s adb shell run-as ai.tesltec.app toybox sha256sum "$DEVICE_MODEL" | tr -d '\r')"
-device_sha="\${device_sha_output%% *}"
+device_sha="${device_sha_output%% *}"
 echo "Qwen size: expected=$expected_size device=$device_size"
 echo "Qwen sha256: expected=$MODEL_SHA256 device=$device_sha"
 if [ "$device_size" != "$expected_size" ] || [ "$device_sha" != "$MODEL_SHA256" ]; then
