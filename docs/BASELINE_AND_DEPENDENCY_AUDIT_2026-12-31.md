@@ -138,15 +138,18 @@ tools
 
 ## 7. فایل‌های مرحلهٔ اول و نقشهٔ مهاجرت
 
-### فایل‌هایی که در اصلاح مرحلهٔ اول تغییر می‌کنند
+### فایل‌هایی که در اصلاح مرحلهٔ اول تغییر کرده‌اند
 - \`core/src/main/java/ai/tesltec/core/knowledge/SourceDateComparison.kt\`
 - \`core/src/test/java/ai/tesltec/core/knowledge/SourceDateComparisonTest.kt\`
+- \`app/src/main/java/ai/tesltec/app/runtime/QwenEvidenceCheck.kt\`
 - \`app/src/main/java/ai/tesltec/app/knowledge/ProjectKnowledgeContextBuilder.kt\`
 - \`app/src/main/java/ai/tesltec/app/MainActivity.kt\`
 - \`app/src/androidTest/java/ai/tesltec/app/runtime/SourceDateComparisonQwenTest.kt\`
+- \`app/src/androidTest/java/ai/tesltec/app/runtime/DateExtractionAblationTest.kt\` (فقط تشخیص؛ نمونه‌های ablation محدود شدند، گیت‌های پذیرش حذف نشدند)
 - \`app/src/androidTest/java/ai/tesltec/app/knowledge/ProjectKnowledgeContextBuilderInstrumentedTest.kt\`
+- \`docs/PHASE1_QWEN_EVIDENCE_EVALUATION.md\`
 
-هیچ ماژول یا پایگاه دادهٔ تازه‌ای برای مرحلهٔ اول لازم نیست. آزمون‌های موجود Qwen و Evidence حفظ می‌شوند؛ آزمون‌های تازه مکمل آن‌ها هستند.
+هیچ ماژول یا پایگاه دادهٔ تازه‌ای برای مرحلهٔ اول ساخته نشده است. آزمون‌های پذیرش Qwen و قرارداد Evidence حفظ شده‌اند؛ آزمون‌های قطعی و آزمون استخراج منبع‌به‌منبع مکمل آن‌ها هستند. خروجی قطعی مقایسه علاوه بر prompt، در پاسخ نهایی و تاریخچهٔ مکالمه نیز درج می‌شود.
 
 ### نقشهٔ فایل‌های مراحل بعدی (فقط برنامه؛ هنوز تغییر نکنند)
 | مرحله | فایل‌های اصلی محتمل |
