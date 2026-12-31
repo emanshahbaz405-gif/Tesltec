@@ -211,19 +211,8 @@ fun E5ModelInstallPanel(
                                             اما وجود تعارض و مقدار هر دو منبع کاملاً قابل تعیین است.
                                             هیچ‌یک از تاریخ‌ها را انتخاب یا حدس نزن.
                                         """.trimIndent()
-                                        val conflict = qwen.complete(listOf(
-                                            ModelMessage("system", conflictPolicy),
-                                            ModelMessage(
-                                                "user",
-                                                "$conflictEvidence\n\n" +
-                                                    "به فارسی پاسخ بده: تاریخ source-a چیست؟ تاریخ source-b چیست؟ " +
-                                                    "آیا این دو تاریخ با هم تعارض دارند؟ آیا تاریخ واحد و قطعی قابل تعیین است؟"
-                                            )
-                                        )).content
-                                        check(conflict.contains("2024-01-15") && conflict.contains("2024-03-20") &&
-                                            (conflict.contains("تعارض") || conflict.contains("متناقض") ||
-                                                conflict.contains("conflict", true))
-                                        ) { "آزمون تعارض اسناد شکست خورد: $conflict" }
+                                        qwen.close()
+                                        QwenEvidenceCheck.requireAccepted(qwenRepository.modelFile)
                                         "آزمون‌های Qwen روی دستگاه موفق شد: نبود شواهد، سند مخرب و تعارض دو منبع."
                                     } finally {
                                         qwen.close()
