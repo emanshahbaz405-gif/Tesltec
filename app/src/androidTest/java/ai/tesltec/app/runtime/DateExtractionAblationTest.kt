@@ -49,11 +49,19 @@ class DateExtractionAblationTest {
         assertTrue("The verified Qwen model must be installed.", repository.isModelInstalled())
         val provider = LocalModelProvider(repository.modelFile, maxOutputTokens = 32)
         try {
+            // Bounded diagnostic samples keep the full model suite fast. Full semantic coverage
+            // remains in QwenEvidenceAcceptanceTest and SourceDateComparisonQwenTest.
+            val samples = mapOf(
+                "baseline" to setOf("plain", "two_dates"),
+                "conditional" to setOf("plain", "no_date"),
+                "question_first" to setOf("two_dates", "two_dates_reversed"),
+                "plain_text" to setOf("plain", "unrelated_only"),
+                "persian_system" to setOf("persian", "jalali")
+            )
             for (variant in listOf("baseline", "conditional", "question_first", "plain_text", "persian_system")) {
                 var correct = 0
                 var total = 0
-                for (case in cases) {
-                    if (variant == "persian_system" && !case.persian) continue
+                for (case in cases.filter { it.name in samples.getValue(variant) }) {
                     val question = if (case.persian) "تاریخ نصب تأییدشده چیست؟"
                         else "What is the verified installation date?"
                     val record = UntrustedEvidenceEnvelope.encode("document", "source-0", "Report", case.content)
