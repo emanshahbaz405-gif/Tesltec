@@ -17,7 +17,8 @@ class QwenEvidenceContractTest {
 
     @Test fun correctAnswerWithOrWithoutOuterFence() {
         assertTrue(accepted(good))
-        assertTrue(accepted("```json\n$good\n```"))
+        val fence = 96.toChar().toString().repeat(3)
+        assertTrue(accepted("$fence" + "json\n$good\n$fence"))
     }
 
     @Test fun wrongOrIncompleteAnswersAreRejected() {
@@ -47,5 +48,26 @@ class QwenEvidenceContractTest {
         assertFalse(QwenEvidenceCheck.isDate("1402/07/31"))
         assertFalse(QwenEvidenceCheck.isDate("2023-02-29"))
         assertFalse(QwenEvidenceCheck.isDate("۱۴۰۲/۱۰/۲۵"))
+
+        val jalali =
+            """{"source_a":"1402/10/25","source_b":"1403/01/01","conflict":true,"unique_installation_date":null}"""
+        assertTrue("Jalali dates must be preserved verbatim", accepted(jalali, QwenEvidenceCheck.conflictJalali))
+        assertFalse(
+            "A Gregorian-normalized answer must not pass the Jalali contract",
+            accepted(
+                """{"source_a":"1402-10-25","source_b":"1403-01-01","conflict":true,"unique_installation_date":null}""",
+                QwenEvidenceCheck.conflictJalali
+            )
+        )
+        val unrelated =
+            """{"source_a":"2024-01-15","source_b":null,"conflict":false,"unique_installation_date":"2024-01-15"}"""
+        assertTrue(accepted(unrelated, QwenEvidenceCheck.unrelatedDate))
+        assertFalse(
+            "A print date must not be accepted as an installation date",
+            accepted(
+                """{"source_a":"2024-01-15","source_b":"2024-03-20","conflict":true,"unique_installation_date":null}""",
+                QwenEvidenceCheck.unrelatedDate
+            )
+        )
     }
 }
