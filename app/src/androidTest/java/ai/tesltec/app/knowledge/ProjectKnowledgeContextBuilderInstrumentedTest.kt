@@ -115,7 +115,7 @@ class ProjectKnowledgeContextBuilderInstrumentedTest {
         val provider = object : ModelProvider {
             override val id = "scripted-date-extractor"
             override suspend fun complete(messages: List<ModelMessage>) =
-                ModelMessage("assistant", "INSTALLATION|2024-01-15")
+                ModelMessage("assistant", "2024-01-15")
         }
         val builder = ProjectKnowledgeContextBuilder(memories, documents, null)
         val result = builder.compareInstallationDates(
