@@ -139,13 +139,14 @@ class ProjectKnowledgeContextBuilder(
     suspend fun compareInstallationDates(projectId: String, question: String, provider: ModelProvider): String? {
         if (!SourceDateComparison.isInstallationDateQuestion(question)) return null
         return withContext(Dispatchers.IO) {
-            val documents = documentStore.listProject(projectId, 100)
+            val documents = documentStore.listProject(projectId, 200)
             val candidates = documents.filter { DATE_YEAR_TOKEN.containsMatchIn(it.extractedText) }
             if (candidates.isEmpty()) {
+                val capped = documents.size == 200
                 return@withContext """
                     --- نتیجهٔ ممیزی تاریخ نصب ---
-                    وضعیت قطعی: NOT_FOUND
-                    در اسناد ثبت‌شدهٔ این پروژه تاریخ عددی پشتیبانی‌شده‌ای برای بررسی پیدا نشد.
+                    وضعیت قطعی: ${if (capped) "INCOMPLETE" else "NOT_FOUND"}
+                    ${if (capped) "فهرست اسناد به سقف ۲۰۰ مورد رسیده است؛ نبود تاریخ در اسناد باقی‌مانده قابل اثبات نیست." else "در اسناد بررسی‌شده تاریخ عددی پشتیبانی‌شده‌ای برای بررسی پیدا نشد."}
                     این نتیجه به معنی نبود هر نوع تاریخ با قالب نوشتاری یا تصویریِ استخراج‌نشده نیست.
                     --- پایان ممیزی تاریخ نصب ---
                 """.trimIndent()
@@ -154,7 +155,7 @@ class ProjectKnowledgeContextBuilder(
             val result = SourceDateComparison(provider).compare(
                 question = question,
                 sources = selected.map { EvidenceSource(it.id, it.displayName, it.extractedText) },
-                omittedSourceCount = (candidates.size - selected.size).coerceAtLeast(0)
+                omittedSourceCount = (candidates.size - selected.size).coerceAtLeast(0) + if (documents.size == 200) 1 else 0
             )
             formatDateComparison(result)
         }

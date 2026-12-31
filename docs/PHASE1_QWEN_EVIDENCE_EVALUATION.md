@@ -67,9 +67,9 @@ The existing \`QwenEvidenceContractTest\`, \`QwenEvidenceAcceptanceTest\`, \`Evi
 
 ## Product-path integration
 
-\`ProjectKnowledgeContextBuilder.compareInstallationDates\` is the project-scoped consumer. It activates only for explicit installation-date questions, reads only the active project's stored documents, and adds a bounded evidence result to the prompt context. More than eight candidate documents yields \`INCOMPLETE\`; documents are not silently dropped.
+\`ProjectKnowledgeContextBuilder.compareInstallationDates\` is the project-scoped consumer. It activates only for explicit installation-date questions, reads only the active project's stored documents (up to the store cap of 200), and adds a bounded evidence result to the prompt context. More than eight candidate documents or reaching the 200-document listing cap yields \`INCOMPLETE\`; documents are not silently dropped.
 
-\`MainActivity\` passes the selected provider to this path and appends the deterministic result for direct chat, specialist steps and synthesis. No database schema change is required.
+\`MainActivity\` passes the selected provider to this path and appends the deterministic result to the model context for direct chat, specialist steps and synthesis. It then appends the same deterministic evidence block to the visible and persisted final answer, so a model cannot silently override the computed decision. No database schema change is required.
 
 ## Acceptance and interpretation
 
