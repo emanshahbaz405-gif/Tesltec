@@ -68,7 +68,7 @@ class SourceDateComparisonTest {
         assertEquals(ExtractionStatus.REJECTED, result.sources[1].status)
     }
     @Test fun malformedOrProseRepliesAreRejected() {
-        listOf("The date is 2024-01-15", "2024-02-31", "2024-03-20 extra", "NOT_FOUND")
+        listOf("The date is 2024-01-15", "INSTALLATION|2024-01-15", "2024-02-31", "2024-03-20 extra", "NOT_FOUND")
             .forEach { reply -> assertEquals(reply, DateDecision.INCOMPLETE,
                 run(listOf(source("a", "Installation date: 2024-01-15.")), reply).decision) }
     }
