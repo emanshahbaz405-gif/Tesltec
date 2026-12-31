@@ -1363,7 +1363,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         if (installationDateContext.isBlank()) "" else "\n\n" + installationDateContext
                                     assistantMessageId = "stream-${System.nanoTime()}"
                                     messages.add(StoredChatMessage(assistantMessageId!!, activeConversationId, "assistant", "", System.currentTimeMillis()))
-                                    val answerContent = if (autoCoordinate.value) {
+                                    var answerContent = if (autoCoordinate.value) {
                                         val descriptors = assistantProfiles.map { profile ->
                                             AssistantDescriptor(profile.id, when (profile.id) {
                                                 "coding" -> AssistantDomain.SOFTWARE
@@ -1502,6 +1502,13 @@ schemaVersion=1، projectId دقیقاً "${activeProjectId.value}"، intent ر�
                                         activeRunStepId = null
                                         refreshAssistantRunHistory()
                                         resolvedAnswer
+                                    }
+                                    if (installationDateContext.isNotBlank()) {
+                                        answerContent += "\n\n" + installationDateContext
+                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                            val finalIndex = messages.indexOfFirst { it.id == assistantMessageId }
+                                            if (finalIndex >= 0) messages[finalIndex] = messages[finalIndex].copy(content = answerContent)
+                                        }
                                     }
                                     conversations.addMessage(activeConversationId, "assistant", answerContent)
                                     if (memoryEnabled.value) {
