@@ -92,7 +92,7 @@ expected = {
     "threeSourcesWithOneDisagreeing",
     "agreeingSourcesAreNotAConflict",
     "sourceWithoutDateStaysEmpty",
-    "relevantDateIsChosenOverAnUnrelatedOne",
+    "relevantDateIsChosenOverUnrelatedDates",
     "compareExtractionPrompts",
     "conflictEnglish",
     "conflictPersian",
