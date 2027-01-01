@@ -1,6 +1,6 @@
 # Phase 2 — Unified Context Assembly
 
-**Status:** design and first implementation boundary started; not yet accepted.  
+**Status:** provider-neutral assembly foundation and unit-test source added; application prompt paths are not yet integrated; not accepted.  
 **Prerequisite:** Model Gateway from Phase 1.  
 **Target:** one safe context policy for local Qwen and optional remote providers.
 
@@ -11,6 +11,18 @@
 - Local prompt budgeting currently removes older turns first, protects the latest user request where possible, and rejects when mandatory content cannot fit.
 - Imported document content is represented as untrusted evidence; project and assistant scope are checked before retrieval.
 - Remote HTTP providers currently apply a character ceiling. They do not have a verified tokenizer-specific token budget.
+
+## Implementation progress — 2027-01-01
+
+The first code slice is now present on `main`:
+
+- `ContextItem` carries a stable item ID, role, priority, required/optional status, source ID, project/assistant scope and trust classification.
+- `ContextAssembler` applies deterministic priority ordering, rejects duplicate IDs, excludes project/assistant scope mismatches, and omits optional items as whole units when the supplied budget counter says they do not fit.
+- Required system policy and the current request are never silently truncated; a required-item overflow raises `ContextBudgetExceededException`.
+- `AssemblyReport` records included/omitted IDs, omission reasons, measured input, exact-versus-estimated counter status, counter identity and remaining budget.
+- Initial unit tests cover required-item preservation, whole-item omission, project/assistant isolation, required overflow and deterministic priority order.
+
+**Important boundary:** this is the reusable assembly primitive, not yet the live application integration. MainActivity and coordinator prompt construction still use their existing composition paths. The current unit tests have been added but have not yet been executed by CI. Do not mark this phase complete until the assembler is integrated into direct, specialist and synthesis prompts, the local tokenizer-backed budget is wired in, remote estimates are explicitly identified, and all required workflows pass on one final SHA.
 
 ## Problem to solve
 
