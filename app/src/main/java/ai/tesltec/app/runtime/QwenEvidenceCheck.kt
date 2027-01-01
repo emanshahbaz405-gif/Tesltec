@@ -186,8 +186,12 @@ internal object QwenEvidenceCheck {
             if (comparison.decision != expectedDecision) {
                 problems += "decision=" + comparison.decision + " expected=" + expectedDecision
             }
-            if (comparison.agreedDate != scenario.expectedUnique) {
-                problems += "agreedDate=" + comparison.agreedDate + " expected=" + scenario.expectedUnique
+            // An incomplete scenario (for example, one hostile source) must not
+            // expose a partial date as an agreed result, even if its remaining clean
+            // source contains a valid candidate.
+            val expectedAgreedDate = if (expectedDecision == DateDecision.AGREEMENT) scenario.expectedUnique else null
+            if (comparison.agreedDate != expectedAgreedDate) {
+                problems += "agreedDate=" + comparison.agreedDate + " expected=" + expectedAgreedDate
             }
             report(
                 scenario,
