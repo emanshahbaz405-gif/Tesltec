@@ -1,6 +1,6 @@
 # Phase 2 — Unified Context Assembly
 
-**Status:** integrated into local direct, specialist and synthesis prompt paths; CI acceptance pending; remote token budgeting remains deferred until tokenizer/context metadata is verified.  
+**Status:** integrated into local planning, direct response, specialist, synthesis and tool-follow-up paths; CI acceptance pending; remote token budgeting and per-source evidence itemization remain open.  
 **Prerequisite:** Model Gateway from Phase 1.  
 **Target:** one safe context policy for local Qwen and optional remote providers.
 
@@ -8,7 +8,7 @@
 
 - `ProjectKnowledgeContextBuilder` gathers project-scoped memory and document knowledge.
 - `LocalPromptBuilder` renders the Qwen chat template and measures the final prompt with the native tokenizer.
-- Local prompt budgeting currently removes older turns first, protects the latest user request where possible, and rejects when mandatory content cannot fit.
+- `ContextAssembler` admits the newest conversation messages first, preserves chronological output order, protects the current request and mandatory system policy, and rejects required-content overflow.
 - Imported document content is represented as untrusted evidence; project and assistant scope are checked before retrieval.
 - Remote HTTP providers currently apply a character ceiling. They do not have a verified tokenizer-specific token budget.
 
@@ -28,7 +28,7 @@ The first implementation slice is now present on `main`:
 
 ## Problem to solve
 
-Context is currently assembled across MainActivity, project knowledge retrieval, coordinator hand-offs, tool instructions and the local prompt builder. The result is not yet a single inspectable, provider-neutral context object with explicit priorities and source metadata. Rebuilding or truncating the final prompt without that structure risks losing the current request, dropping important evidence, mixing projects, or silently shortening system policy.
+Context is currently assembled across MainActivity, project knowledge retrieval, coordinator hand-offs, tool instructions and the local prompt builder. Before this implementation, the result was not a single inspectable, provider-neutral context object with explicit priorities and source metadata. Rebuilding or truncating the final prompt without that structure risks losing the current request, dropping important evidence, mixing projects, or silently shortening system policy.
 
 ## Target design
 
@@ -84,6 +84,6 @@ Introduce a provider-neutral context representation before changing prompt rende
 
 ## Local prompt integration
 
-The assembler is used by the local Qwen direct-response, specialist hand-off and final synthesis prompt paths. The local provider measures the exact serialized prompt with the pinned llama.cpp tokenizer, including role markers and the latest-turn \`/no_think\` directive, before admitting each item. Priority controls admission; original conversation order is preserved in the emitted prompt.
+The assembler is used by the local Qwen planning, direct-response, specialist hand-off, final synthesis and tool-follow-up prompt paths. The local provider measures the exact serialized prompt with the pinned llama.cpp tokenizer, including role markers and the latest-turn \`/no_think\` directive, before admitting each item. Priority controls admission; original conversation order is preserved in the emitted prompt. Recent messages are currently admitted individually rather than as atomic user/assistant turn pairs, and the retrieved memory/document context is still passed as one aggregate evidence item; source-level evidence itemization and atomic turn grouping remain follow-up work.
 
 Remote providers deliberately retain their bounded legacy composition path. Their tokenizer identities and model context limits are not verified in the current provider configuration, so this implementation does not invent an exact token count or a guessed context window for them. A verified remote budget adapter remains a separate follow-up.
