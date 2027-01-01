@@ -1724,5 +1724,5 @@ private suspend fun assemblePromptMessages(
             "tokens=${assembled.report.measuredInputTokens}/${assembled.report.inputBudget}; " +
             "kind=${assembled.report.tokenCountKind}; tokenizer=${assembled.report.tokenizerIdentity}"
     )
-    assembled.messages
+    return assembled.messages
 }
