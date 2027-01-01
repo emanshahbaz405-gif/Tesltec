@@ -76,6 +76,11 @@ import ai.tesltec.app.memory.MemoryProposalPanel
 import ai.tesltec.app.documents.DocumentsPanel
 import ai.tesltec.app.documents.ProjectDocumentStore
 import ai.tesltec.app.knowledge.ProjectKnowledgeContextBuilder
+import ai.tesltec.app.context.ContextAssembler
+import ai.tesltec.app.context.ContextItem
+import ai.tesltec.app.context.ContextPriority
+import ai.tesltec.app.context.ContextTrust
+import ai.tesltec.app.context.TokenCountKind
 import ai.tesltec.app.tools.ToolAuditStore
 import ai.tesltec.app.tools.ProjectMemoryListTool
 import ai.tesltec.app.tools.ProjectMemorySaveTool
@@ -1425,8 +1430,17 @@ schemaVersion=1، projectId دقیقاً "${activeProjectId.value}"، intent ر�
                                             val specialistKnowledge = knowledgeContext.build(
                                                 activeProjectId.value, specialist.id, text, memoryEnabled.value
                                             ) + if (installationDateContext.isBlank()) "" else "\n\n" + installationDateContext
-                                            val taskPrompt = listOf(ModelMessage("system", specialist.systemPrompt + specialistKnowledge + "\n\nوظیفه تخصصی:\n" + item.objective + handoff)) +
-                                                prior.map { ModelMessage(it.role, it.content) }
+                                            val taskPrompt = assemblePromptMessages(
+                                                modelClient = modelClient,
+                                                projectId = activeProjectId.value,
+                                                assistantId = specialist.id,
+                                                systemPrompt = specialist.systemPrompt,
+                                                knowledgeContext = specialistKnowledge,
+                                                toolInstructions = "",
+                                                history = prior.map { ModelMessage(it.role, it.content) },
+                                                currentRequest = text,
+                                                coordinatorHandoff = "وظیفه تخصصی:\n" + item.objective + handoff
+                                            )
                                             val taskResult = modelClient.stream(taskPrompt) { }
                                             outputs = assistantCoordinator.recordOutput(plan, outputs, item.id, specialist.id, taskResult.content)
                                             val specialistProgress = assistantCoordinator.progress(plan, outputs)
@@ -1447,8 +1461,17 @@ schemaVersion=1، projectId دقیقاً "${activeProjectId.value}"، intent ر�
                                         val synthesisKnowledge = knowledgeContext.build(
                                             activeProjectId.value, generalProfile.id, text, memoryEnabled.value
                                         ) + if (installationDateContext.isBlank()) "" else "\n\n" + installationDateContext
-                                        val finalPrompt = listOf(ModelMessage("system", generalProfile.systemPrompt + synthesisKnowledge + assistantToolInstructions(activeProjectId.value, toolRegistry.list()) + "\n\nپاسخ نهایی را با تلفیق نتایج زیر تهیه کن؛ اختلاف‌ها و عدم‌قطعیت‌ها را حفظ کن." + synthesisContext)) +
-                                            prior.map { ModelMessage(it.role, it.content) }
+                                        val finalPrompt = assemblePromptMessages(
+                                            modelClient = modelClient,
+                                            projectId = activeProjectId.value,
+                                            assistantId = generalProfile.id,
+                                            systemPrompt = generalProfile.systemPrompt,
+                                            knowledgeContext = synthesisKnowledge,
+                                            toolInstructions = assistantToolInstructions(activeProjectId.value, toolRegistry.list()),
+                                            history = prior.map { ModelMessage(it.role, it.content) },
+                                            currentRequest = text,
+                                            coordinatorHandoff = "پاسخ نهایی را با تلفیق نتایج زیر تهیه کن؛ اختلاف‌ها و عدم‌قطعیت‌ها را حفظ کن.\n" + synthesisContext
+                                        )
                                         val finalAnswer = modelClient.stream(finalPrompt) { chunk ->
                                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
                                                 val index = messages.indexOfFirst { it.id == assistantMessageId }
@@ -1483,8 +1506,16 @@ schemaVersion=1، projectId دقیقاً "${activeProjectId.value}"، intent ر�
                                         executionRunId = UUID.randomUUID().toString().replace("-", "")
                                         activeRunStepId = assistantRunStore.startStep(executionRunId!!, activeProjectId.value, activeConversationId, "direct", selectedProfile.id)
                                         refreshAssistantRunHistory()
-                                        val promptMessages = listOf(ModelMessage("system", selectedProfile.systemPrompt + memoryContext + assistantToolInstructions(activeProjectId.value, toolRegistry.list()))) +
-                                            prior.map { ModelMessage(it.role, it.content) }
+                                        val promptMessages = assemblePromptMessages(
+                                            modelClient = modelClient,
+                                            projectId = activeProjectId.value,
+                                            assistantId = selectedProfile.id,
+                                            systemPrompt = selectedProfile.systemPrompt,
+                                            knowledgeContext = memoryContext,
+                                            toolInstructions = assistantToolInstructions(activeProjectId.value, toolRegistry.list()),
+                                            history = prior.map { ModelMessage(it.role, it.content) },
+                                            currentRequest = text
+                                        )
                                         val answer = modelClient.stream(promptMessages) { chunk ->
                                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
                                                 val index = messages.indexOfFirst { it.id == assistantMessageId }
@@ -1600,4 +1631,79 @@ schemaVersion=1، projectId دقیقاً "${activeProjectId.value}"، intent ر�
             }
         }
     }
+}
+
+
+/**
+ * Central prompt assembly for direct, specialist and synthesis turns.
+ * Local Qwen uses its native tokenizer for exact admission. Remote tokenizers are
+ * not verified by the current provider configuration and retain their bounded legacy path.
+ */
+private suspend fun assemblePromptMessages(
+    modelClient: ModelProvider,
+    projectId: String,
+    assistantId: String,
+    systemPrompt: String,
+    knowledgeContext: String,
+    toolInstructions: String,
+    history: List<ModelMessage>,
+    currentRequest: String,
+    coordinatorHandoff: String = ""
+): List<ModelMessage> {
+    val priorHistory = if (history.lastOrNull()?.let { it.role == "user" && it.content == currentRequest } == true) {
+        history.dropLast(1)
+    } else history
+    if (modelClient !is LocalModelProvider) {
+        return buildList {
+            add(ModelMessage("system", systemPrompt))
+            priorHistory.forEach { add(ModelMessage(it.role, it.content)) }
+            if (knowledgeContext.isNotBlank()) add(ModelMessage("system", knowledgeContext))
+            if (coordinatorHandoff.isNotBlank()) add(ModelMessage("system", coordinatorHandoff))
+            if (toolInstructions.isNotBlank()) add(ModelMessage("system", toolInstructions))
+            add(ModelMessage("user", currentRequest))
+        }
+    }
+
+    val items = buildList {
+        add(ContextItem(
+            id = "system-policy", role = "system", content = systemPrompt,
+            priority = ContextPriority.SYSTEM_POLICY, required = true,
+            projectId = projectId, assistantId = assistantId, trust = ContextTrust.TRUSTED_POLICY
+        ))
+        priorHistory.filter { it.content.isNotEmpty() }.forEachIndexed { index, message ->
+            add(ContextItem(
+                id = "history-$index",
+                role = if (message.role == "assistant") "assistant" else "user",
+                content = message.content,
+                priority = ContextPriority.RECENT_CONVERSATION,
+                required = false
+            ))
+        }
+        if (knowledgeContext.isNotBlank()) add(ContextItem(
+            id = "project-evidence", role = "system", content = knowledgeContext,
+            priority = ContextPriority.RETRIEVED_EVIDENCE, required = false,
+            projectId = projectId, assistantId = assistantId, trust = ContextTrust.UNTRUSTED_DATA
+        ))
+        if (coordinatorHandoff.isNotBlank()) add(ContextItem(
+            id = "coordinator-handoff", role = "user", content = coordinatorHandoff,
+            priority = ContextPriority.COORDINATOR_HANDOFF, required = false,
+            projectId = projectId, assistantId = assistantId, trust = ContextTrust.UNTRUSTED_DATA
+        ))
+        if (toolInstructions.isNotBlank()) add(ContextItem(
+            id = "tool-context", role = "system", content = toolInstructions,
+            priority = ContextPriority.TOOL_CONTEXT, required = false,
+            projectId = projectId, assistantId = assistantId, trust = ContextTrust.UNTRUSTED_DATA
+        ))
+        add(ContextItem(
+            id = "current-request", role = "user", content = currentRequest,
+            priority = ContextPriority.CURRENT_REQUEST, required = true,
+            projectId = projectId, assistantId = assistantId, trust = ContextTrust.USER_INPUT
+        ))
+    }
+    return ContextAssembler(
+        inputBudget = modelClient.inputTokenBudget,
+        countSerializedTokens = modelClient::countInputTokens,
+        tokenCountKind = TokenCountKind.EXACT,
+        tokenizerIdentity = modelClient.tokenizerIdentity
+    ).assemble(items, projectId, assistantId).messages
 }

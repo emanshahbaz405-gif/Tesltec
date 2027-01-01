@@ -1,6 +1,6 @@
 # Phase 2 — Unified Context Assembly
 
-**Status:** provider-neutral assembly foundation and local prompt integration in progress; CI acceptance pending; remote token budgeting remains deferred until tokenizer/context metadata is verified.  
+**Status:** integrated into local direct, specialist and synthesis prompt paths; CI acceptance pending; remote token budgeting remains deferred until tokenizer/context metadata is verified.  
 **Prerequisite:** Model Gateway from Phase 1.  
 **Target:** one safe context policy for local Qwen and optional remote providers.
 
@@ -78,3 +78,10 @@ Introduce a provider-neutral context representation before changing prompt rende
 - No change to model weights, tokenizer files or provider credentials.
 - No APK build or Production release.
 - No claim that a character estimate is an exact token count.
+
+
+## Local prompt integration
+
+The assembler is used by the local Qwen direct-response, specialist hand-off and final synthesis prompt paths. The local provider measures the exact serialized prompt with the pinned llama.cpp tokenizer, including role markers and the latest-turn \`/no_think\` directive, before admitting each item. Priority controls admission; original conversation order is preserved in the emitted prompt.
+
+Remote providers deliberately retain their bounded legacy composition path. Their tokenizer identities and model context limits are not verified in the current provider configuration, so this implementation does not invent an exact token count or a guessed context window for them. A verified remote budget adapter remains a separate follow-up.

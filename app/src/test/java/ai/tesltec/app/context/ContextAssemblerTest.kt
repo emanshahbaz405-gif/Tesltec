@@ -22,7 +22,7 @@ class ContextAssemblerTest {
         val assembler = ContextAssembler(100, { messages -> messages.sumOf { it.content.length } }, TokenCountKind.ESTIMATE, "test-char-counter")
         val policy = item("policy", "system", "policy", ContextPriority.SYSTEM_POLICY, true, trust = ContextTrust.TRUSTED_POLICY)
         val request = item("request", "user", "درخواست فارسی", ContextPriority.CURRENT_REQUEST, true)
-        val result = assemble(assembler, listOf(request, policy))
+        val result = assemble(assembler, listOf(policy, request))
         assertEquals(listOf("policy", "request"), result.report.includedItemIds)
         assertEquals("درخواست فارسی", result.messages.last().content)
     }
@@ -56,12 +56,23 @@ class ContextAssemblerTest {
         } catch (_: ContextBudgetExceededException) { }
     }
 
-    @Test fun priorityOrderingIsStableAndDeterministic() {
+    @Test fun outputKeepsConversationOrderWhilePriorityControlsAdmission() {
         val assembler = ContextAssembler(100, { messages -> messages.sumOf { it.content.length } }, TokenCountKind.ESTIMATE, "test")
         val evidence = item("evidence", content = "e", priority = ContextPriority.RETRIEVED_EVIDENCE)
         val memory = item("memory", content = "m", priority = ContextPriority.PROJECT_MEMORY)
         val request = item("request", content = "r", priority = ContextPriority.CURRENT_REQUEST, required = true)
         val result = assemble(assembler, listOf(evidence, memory, request))
         assertEquals(listOf("evidence", "memory", "request"), result.report.includedItemIds)
+        assertEquals(listOf("e", "m", "r"), result.messages.map { it.content })
+    }
+
+    @Test fun requiredContextCannotCrossProjectBoundary() {
+        val assembler = ContextAssembler(100, { messages -> messages.sumOf { it.content.length } }, TokenCountKind.ESTIMATE, "test")
+        val policy = item("policy", "system", "policy", ContextPriority.SYSTEM_POLICY, true, projectId = "other", trust = ContextTrust.TRUSTED_POLICY)
+        val request = item("request", content = "ask", priority = ContextPriority.CURRENT_REQUEST, required = true)
+        try {
+            assemble(assembler, listOf(policy, request))
+            fail("Required context from another project must not be silently omitted.")
+        } catch (_: IllegalArgumentException) { }
     }
 }

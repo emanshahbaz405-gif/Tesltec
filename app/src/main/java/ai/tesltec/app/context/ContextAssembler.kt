@@ -84,7 +84,7 @@ class ContextAssembler(
             val matches = (item.projectId == null || item.projectId == activeProjectId) &&
                 (item.assistantId == null || item.assistantId == activeAssistantId)
             if (!matches && item.required) {
-                throw IllegalArgumentException("Required context item '\${item.id}' is outside the active scope.")
+                throw IllegalArgumentException("Required context item '${item.id}' is outside the active scope.")
             }
             matches
         }.toSet()
@@ -106,7 +106,7 @@ class ContextAssembler(
                 selectedIndices += index
             } else if (item.required) {
                 throw ContextBudgetExceededException(
-                    "Required context item '\${item.id}' exceeds the available input budget."
+                    "Required context item '${item.id}' exceeds the available input budget."
                 )
             } else {
                 omitted[item.id] = "input_budget"
