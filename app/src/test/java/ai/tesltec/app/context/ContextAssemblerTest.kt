@@ -139,6 +139,35 @@ class ContextAssemblerTest {
         assertEquals(listOf(ai.tesltec.core.model.ModelMessage("user", "r")), result.messages)
     }
 
+    @Test fun newestCompleteTurnWinsOverOlderTurnUnderBudgetPressure() {
+        val assembler = ContextAssembler(3, { messages -> messages.sumOf { it.content.length } }, TokenCountKind.EXACT, "fixture")
+        val olderMessages = listOf(
+            ai.tesltec.core.model.ModelMessage("user", "o"),
+            ai.tesltec.core.model.ModelMessage("assistant", "x")
+        )
+        val newerMessages = listOf(
+            ai.tesltec.core.model.ModelMessage("user", "n"),
+            ai.tesltec.core.model.ModelMessage("assistant", "y")
+        )
+        val older = ContextItem(
+            id = "history-turn-old", role = "user", content = "ox",
+            priority = ContextPriority.RECENT_CONVERSATION, required = false,
+            retentionOrder = 2, messages = olderMessages
+        )
+        val newer = ContextItem(
+            id = "history-turn-new", role = "user", content = "ny",
+            priority = ContextPriority.RECENT_CONVERSATION, required = false,
+            retentionOrder = 1, messages = newerMessages
+        )
+        val request = item("request", content = "r", priority = ContextPriority.CURRENT_REQUEST, required = true)
+
+        val result = assemble(assembler, listOf(older, newer, request))
+
+        assertEquals(listOf("history-turn-new", "request"), result.report.includedItemIds)
+        assertEquals(listOf("history-turn-old"), result.report.omittedItemIds)
+        assertEquals(newerMessages + ai.tesltec.core.model.ModelMessage("user", "r"), result.messages)
+    }
+
     @Test fun memoryAndDocumentEvidenceRemainIndependentlyBudgetable() {
         val assembler = ContextAssembler(5, { messages -> messages.sumOf { it.content.length } }, TokenCountKind.EXACT, "fixture")
         val policy = item("policy", "system", "p", ContextPriority.SYSTEM_POLICY, true, trust = ContextTrust.TRUSTED_POLICY)
