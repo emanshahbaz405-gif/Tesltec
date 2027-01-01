@@ -1,6 +1,7 @@
 package ai.tesltec.app.runtime
 
 import ai.tesltec.core.model.ModelMessage
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
