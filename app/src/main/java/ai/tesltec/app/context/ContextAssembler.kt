@@ -63,7 +63,7 @@ data class ContextAssemblyResult(
  */
 class ContextAssembler(
     private val inputBudget: Int,
-    private val countSerializedTokens: (List<ModelMessage>) -> Int,
+    private val countSerializedTokens: suspend (List<ModelMessage>) -> Int,
     private val tokenCountKind: TokenCountKind,
     private val tokenizerIdentity: String
 ) {
@@ -72,37 +72,48 @@ class ContextAssembler(
         require(tokenizerIdentity.isNotBlank())
     }
 
-    fun assemble(items: List<ContextItem>, activeProjectId: String, activeAssistantId: String): ContextAssemblyResult {
+    suspend fun assemble(items: List<ContextItem>, activeProjectId: String, activeAssistantId: String): ContextAssemblyResult {
         require(activeProjectId.isNotBlank() && activeAssistantId.isNotBlank())
         require(items.map { it.id }.distinct().size == items.size) { "Context item IDs must be unique." }
 
-        val scoped = items.filter { item ->
-            (item.projectId == null || item.projectId == activeProjectId) &&
-                (item.assistantId == null || item.assistantId == activeAssistantId)
-        }
-        val scopeOmitted = items.filterNot { it in scoped }.associate { it.id to "scope_mismatch" }
-        val ordered = scoped.withIndex().sortedWith(
-            compareBy<IndexedValue<ContextItem>> { it.value.priority.ordinal }.thenBy { it.index }
-        ).map { it.value }
+        val currentRequests = items.filter { it.priority == ContextPriority.CURRENT_REQUEST }
+        require(currentRequests.size == 1) { "Exactly one current request is required." }
 
-        val selected = mutableListOf<ContextItem>()
+        val scopedIndices = items.indices.filter { index ->
+            val item = items[index]
+            val matches = (item.projectId == null || item.projectId == activeProjectId) &&
+                (item.assistantId == null || item.assistantId == activeAssistantId)
+            if (!matches && item.required) {
+                throw IllegalArgumentException("Required context item '\${item.id}' is outside the active scope.")
+            }
+            matches
+        }.toSet()
         val omitted = linkedMapOf<String, String>()
-        omitted.putAll(scopeOmitted)
-        for (item in ordered) {
-            val candidate = selected + item
-            val messages = candidate.map { ModelMessage(it.role, it.content) }
-            val measured = countSerializedTokens(messages)
+        items.indices.filterNot { it in scopedIndices }.forEach { omitted[items[it].id] = "scope_mismatch" }
+
+        val selectedIndices = linkedSetOf<Int>()
+        val orderedIndices = scopedIndices.sortedWith(
+            compareBy<Int> { items[it].priority.ordinal }.thenBy { it }
+        )
+        for (index in orderedIndices) {
+            val candidateIndices = selectedIndices + index
+            // Priority controls admission; original input order controls the final transcript.
+            val candidateMessages = items.indices.filter { it in candidateIndices }
+                .map { ModelMessage(items[it].role, items[it].content) }
+            val measured = countSerializedTokens(candidateMessages)
+            val item = items[index]
             if (measured <= inputBudget) {
-                selected += item
+                selectedIndices += index
             } else if (item.required) {
                 throw ContextBudgetExceededException(
-                    "Required context item '${item.id}' exceeds the available input budget."
+                    "Required context item '\${item.id}' exceeds the available input budget."
                 )
             } else {
                 omitted[item.id] = "input_budget"
             }
         }
 
+        val selected = items.indices.filter { it in selectedIndices }.map { items[it] }
         val messages = selected.map { ModelMessage(it.role, it.content) }
         val measured = countSerializedTokens(messages)
         val report = AssemblyReport(

@@ -1,6 +1,6 @@
 # Phase 2 — Unified Context Assembly
 
-**Status:** provider-neutral assembly foundation and unit-test source added; application prompt paths are not yet integrated; not accepted.  
+**Status:** provider-neutral assembly foundation and local prompt integration in progress; CI acceptance pending; remote token budgeting remains deferred until tokenizer/context metadata is verified.  
 **Prerequisite:** Model Gateway from Phase 1.  
 **Target:** one safe context policy for local Qwen and optional remote providers.
 

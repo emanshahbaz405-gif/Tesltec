@@ -29,6 +29,9 @@ class LocalModelProvider(
     override val id = "local-llama-qwen3-0.6b"
     @Volatile private var loaded = false
 
+    val inputTokenBudget: Int get() = CONTEXT_SIZE - maxOutputTokens - CONTEXT_SAFETY_TOKENS
+    val tokenizerIdentity: String get() = "llama.cpp-native:" + id
+
     init { require(maxOutputTokens in 1..DEFAULT_MAX_OUTPUT_TOKENS) }
 
     private suspend fun ensureLoaded() = withContext(Dispatchers.IO) {
@@ -39,6 +42,12 @@ class LocalModelProvider(
                 loaded = true
             }
         }
+    }
+
+    suspend fun countInputTokens(messages: List<ModelMessage>): Int = withContext(Dispatchers.IO) {
+        ensureLoaded()
+        val builder = LocalPromptBuilder(engine::countTokens, inputTokenBudget)
+        builder.measureTokens(messages)
     }
 
     @OptIn(InternalCoroutinesApi::class)
@@ -52,7 +61,7 @@ class LocalModelProvider(
             // Prompt budgeting tokenizes repeatedly through JNI, so it must stay off the UI thread.
             val prompt = LocalPromptBuilder(
                 countTokens = engine::countTokens,
-                maxInputTokens = CONTEXT_SIZE - maxOutputTokens - CONTEXT_SAFETY_TOKENS
+                maxInputTokens = inputTokenBudget
             ).build(messages)
             engine.resetCancellation()
             val generationJob = currentCoroutineContext()[Job]

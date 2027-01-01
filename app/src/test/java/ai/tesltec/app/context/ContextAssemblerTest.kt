@@ -2,8 +2,11 @@ package ai.tesltec.app.context
 
 import org.junit.Assert.*
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class ContextAssemblerTest {
+    private fun assemble(assembler: ContextAssembler, items: List<ContextItem>) = runBlocking { assembler.assemble(items, "p1", "a1") }
+
     private fun item(
         id: String,
         role: String = "user",
@@ -19,7 +22,7 @@ class ContextAssemblerTest {
         val assembler = ContextAssembler(100, { messages -> messages.sumOf { it.content.length } }, TokenCountKind.ESTIMATE, "test-char-counter")
         val policy = item("policy", "system", "policy", ContextPriority.SYSTEM_POLICY, true, trust = ContextTrust.TRUSTED_POLICY)
         val request = item("request", "user", "درخواست فارسی", ContextPriority.CURRENT_REQUEST, true)
-        val result = assembler.assemble(listOf(request, policy), "p1", "a1")
+        val result = assemble(assembler, listOf(request, policy))
         assertEquals(listOf("policy", "request"), result.report.includedItemIds)
         assertEquals("درخواست فارسی", result.messages.last().content)
     }
@@ -28,7 +31,7 @@ class ContextAssemblerTest {
         val assembler = ContextAssembler(8, { messages -> messages.sumOf { it.content.length } }, TokenCountKind.EXACT, "fixture-tokenizer-v1")
         val request = item("request", content = "ask", priority = ContextPriority.CURRENT_REQUEST, required = true)
         val evidence = item("evidence", content = "long-evidence", priority = ContextPriority.RETRIEVED_EVIDENCE)
-        val result = assembler.assemble(listOf(evidence, request), "p1", "a1")
+        val result = assemble(assembler, listOf(evidence, request))
         assertEquals(listOf("request"), result.report.includedItemIds)
         assertEquals(listOf("evidence"), result.report.omittedItemIds)
         assertEquals("input_budget", result.report.omissionReasons["evidence"])
@@ -39,7 +42,7 @@ class ContextAssemblerTest {
         val allowed = item("allowed", projectId = "p1", assistantId = "a1")
         val wrongProject = item("wrong-project", projectId = "p2")
         val wrongAssistant = item("wrong-assistant", assistantId = "a2")
-        val result = assembler.assemble(listOf(allowed, wrongProject, wrongAssistant), "p1", "a1")
+        val result = assemble(assembler, listOf(allowed, wrongProject, wrongAssistant))
         assertEquals(listOf("allowed"), result.report.includedItemIds)
         assertEquals(setOf("wrong-project", "wrong-assistant"), result.report.omittedItemIds.toSet())
     }
@@ -48,7 +51,7 @@ class ContextAssemblerTest {
         val assembler = ContextAssembler(3, { messages -> messages.sumOf { it.content.length } }, TokenCountKind.EXACT, "fixture")
         val request = item("request", content = "too-long", priority = ContextPriority.CURRENT_REQUEST, required = true)
         try {
-            assembler.assemble(listOf(request), "p1", "a1")
+            runBlocking { assembler.assemble(listOf(request), "p1", "a1") }
             fail("Expected required context overflow to fail.")
         } catch (_: ContextBudgetExceededException) { }
     }
@@ -58,7 +61,7 @@ class ContextAssemblerTest {
         val evidence = item("evidence", content = "e", priority = ContextPriority.RETRIEVED_EVIDENCE)
         val memory = item("memory", content = "m", priority = ContextPriority.PROJECT_MEMORY)
         val request = item("request", content = "r", priority = ContextPriority.CURRENT_REQUEST, required = true)
-        val result = assembler.assemble(listOf(evidence, memory, request), "p1", "a1")
-        assertEquals(listOf("request", "memory", "evidence"), result.report.includedItemIds)
+        val result = assemble(assembler, listOf(evidence, memory, request))
+        assertEquals(listOf("evidence", "memory", "request"), result.report.includedItemIds)
     }
 }

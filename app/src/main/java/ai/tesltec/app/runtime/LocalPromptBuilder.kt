@@ -9,29 +9,14 @@ internal class LocalPromptBuilder(
 ) {
     init { require(maxInputTokens > 0) }
 
+    fun renderForMeasurement(messages: List<ModelMessage>): String = render(normalize(messages))
+
+    fun measureTokens(messages: List<ModelMessage>): Int = countTokens(renderForMeasurement(messages))
+
     fun build(messages: List<ModelMessage>): String {
         require(messages.isNotEmpty())
-        val retained = messages.map { message ->
-            val role = if (message.role == "system" || message.role == "assistant") message.role else "user"
-            // History, tool results and specialist hand-offs are data: they must not be able to
-            // spell Qwen control tokens (the tokenizer parses special tokens).
-            ModelMessage(role, message.content.replace("<|", "<\u200B|"))
-        }.toMutableList()
-
-        fun render(): String = buildString {
-            val latestUser = retained.indexOfLast { it.role == "user" }
-            retained.forEachIndexed { index, message ->
-                append("<|im_start|>").append(message.role).append('\n')
-                    .append(message.content)
-                // Qwen3 otherwise spends a short-answer token budget on hidden reasoning.
-                // Keep the directive on the latest user turn only; don't rewrite history.
-                if (index == latestUser && !message.content.trimEnd().endsWith("/no_think")) {
-                    append(" /no_think")
-                }
-                append("<|im_end|>\n")
-            }
-            append("<|im_start|>assistant\n")
-        }
+        val retained = normalize(messages).toMutableList()
+        fun render(): String = render(retained)
         fun fits(): Boolean = countTokens(render()) <= maxInputTokens
 
         // Remove old turns first; preserve system instructions and the latest user request.
@@ -82,6 +67,23 @@ internal class LocalPromptBuilder(
 
         check(fits()) { "دستورها و درخواست فعلی حتی پس از محدودسازی در پنجرهٔ مدل جا نمی‌شوند." }
         return render()
+    }
+
+
+    private fun normalize(messages: List<ModelMessage>): List<ModelMessage> = messages.map { message ->
+        val role = if (message.role == "system" || message.role == "assistant") message.role else "user"
+        // Untrusted content must not be able to spell Qwen control tokens.
+        ModelMessage(role, message.content.replace("<|", "<\u200B|"))
+    }
+
+    private fun render(messages: List<ModelMessage>): String = buildString {
+        val latestUser = messages.indexOfLast { it.role == "user" }
+        messages.forEachIndexed { index, message ->
+            append("<|im_start|>").append(message.role).append('\n').append(message.content)
+            if (index == latestUser && !message.content.trimEnd().endsWith("/no_think")) append(" /no_think")
+            append("<|im_end|>\n")
+        }
+        append("<|im_start|>assistant\n")
     }
 
     private companion object {
