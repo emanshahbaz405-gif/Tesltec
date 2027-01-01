@@ -98,7 +98,7 @@ class ContextAssembler(
         )
         for (index in orderedIndices) {
             val candidateIndices = selectedIndices + index
-            // Priority controls admission; original input order controls the final transcript.
+            // Priority and retentionOrder control admission; original input order controls the final transcript.
             val candidateMessages = items.indices.filter { it in candidateIndices }
                 .map { ModelMessage(items[it].role, items[it].content) }
             val measured = countSerializedTokens(candidateMessages)
