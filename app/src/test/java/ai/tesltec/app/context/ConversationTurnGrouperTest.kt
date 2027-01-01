@@ -5,6 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ConversationTurnGrouperTest {
+    @Test fun emptyHistoryProducesNoTurns() {
+        assertEquals(emptyList<ConversationHistoryTurn>(), ConversationTurnGrouper.group(emptyList()))
+    }
+
     @Test fun userAndFollowingAssistantResponsesFormOneTurn() {
         val history = listOf(
             ModelMessage("user", "question"),
