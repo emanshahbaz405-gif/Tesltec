@@ -99,6 +99,17 @@ class SourceDateComparison(private val provider: ModelProvider) {
                 evidence = evidence, rawCandidateDate = candidate.raw)
         }
 
+        // Deterministic parsing has already established one valid, explicitly labelled
+        // installation date in this source. A small local model can occasionally emit
+        // NOT_FOUND despite that evidence; do not let this false negative erase a
+        // source-grounded candidate. Non-empty malformed or conflicting replies remain rejected.
+        if (asciiDigits(reply.trim()) == "NOT_FOUND") {
+            return SourceExtraction(
+                sourceId = source.id, status = ExtractionStatus.FOUND, date = candidate.raw,
+                rawReply = reply, normalizedDate = candidate.normalized,
+                eventType = DateEventType.INSTALLATION, evidence = evidence, rawCandidateDate = candidate.raw
+            )
+        }
         val match = INSTALLATION_REPLY.matchEntire(asciiDigits(reply.trim()))
             ?: return rejected(source.id, "malformed or ambiguous model reply", DateEventType.INSTALLATION, reply, evidence, candidate.raw)
         val modelDate = normalizeDate(match.groupValues[1])
