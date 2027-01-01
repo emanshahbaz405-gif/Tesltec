@@ -26,12 +26,18 @@ data class ContextItem(
     val projectId: String? = null,
     val assistantId: String? = null,
     val retentionOrder: Int = 0,
-    val trust: ContextTrust = ContextTrust.UNTRUSTED_DATA
+    val trust: ContextTrust = ContextTrust.UNTRUSTED_DATA,
+    /** Multiple role-preserving messages admitted or omitted as one atomic context item. */
+    val messages: List<ModelMessage>? = null
 ) {
     init {
         require(id.isNotBlank()) { "Context item id must not be blank." }
         require(role in setOf("system", "user", "assistant")) { "Unsupported context role." }
         require(content.isNotEmpty()) { "Context item content must not be empty." }
+        require(messages == null || messages.isNotEmpty()) { "Grouped context messages must not be empty." }
+        require(messages == null || messages.all { it.role in setOf("system", "user", "assistant") && it.content.isNotEmpty() }) {
+            "Grouped context messages must have supported roles and non-empty content."
+        }
         if (priority == ContextPriority.SYSTEM_POLICY) {
             require(role == "system" && required && trust == ContextTrust.TRUSTED_POLICY)
         }
@@ -100,7 +106,7 @@ class ContextAssembler(
             val candidateIndices = selectedIndices + index
             // Priority and retentionOrder control admission; original input order controls the final transcript.
             val candidateMessages = items.indices.filter { it in candidateIndices }
-                .map { ModelMessage(items[it].role, items[it].content) }
+                .flatMap { items[it].messages ?: listOf(ModelMessage(items[it].role, items[it].content)) }
             val measured = countSerializedTokens(candidateMessages)
             val item = items[index]
             if (measured <= inputBudget) {
@@ -115,7 +121,7 @@ class ContextAssembler(
         }
 
         val selected = items.indices.filter { it in selectedIndices }.map { items[it] }
-        val messages = selected.map { ModelMessage(it.role, it.content) }
+        val messages = selected.flatMap { it.messages ?: listOf(ModelMessage(it.role, it.content)) }
         val measured = countSerializedTokens(messages)
         val report = AssemblyReport(
             includedItemIds = selected.map { it.id },

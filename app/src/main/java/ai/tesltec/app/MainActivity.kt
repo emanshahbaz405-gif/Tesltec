@@ -80,6 +80,7 @@ import ai.tesltec.app.knowledge.ProjectKnowledgeContextBuilder
 import ai.tesltec.app.knowledge.ProjectKnowledgeContext
 import ai.tesltec.core.knowledge.UntrustedEvidenceEnvelope
 import ai.tesltec.app.context.ContextAssembler
+import ai.tesltec.app.context.ConversationTurnGrouper
 import ai.tesltec.app.context.ContextItem
 import ai.tesltec.app.context.ContextPriority
 import ai.tesltec.app.context.ContextTrust
@@ -1687,14 +1688,16 @@ private suspend fun assemblePromptMessages(
             priority = ContextPriority.SYSTEM_POLICY, required = true,
             projectId = projectId, assistantId = assistantId, trust = ContextTrust.TRUSTED_POLICY
         ))
-        priorHistory.filter { it.content.isNotEmpty() }.forEachIndexed { index, message ->
+        ConversationTurnGrouper.group(priorHistory.filter { it.content.isNotEmpty() }).forEach { turn ->
+            val turnMessages = turn.messages
             add(ContextItem(
-                id = "history-$index",
-                role = if (message.role == "assistant") "assistant" else "user",
-                content = message.content,
+                id = "history-turn-${turn.startIndex}",
+                role = turnMessages.first().role,
+                content = turnMessages.joinToString("\\n") { it.content },
                 priority = ContextPriority.RECENT_CONVERSATION,
                 required = false,
-                retentionOrder = -index
+                retentionOrder = -turn.startIndex,
+                messages = turnMessages
             ))
         }
         if (knowledgeContext.isNotBlank()) add(ContextItem(

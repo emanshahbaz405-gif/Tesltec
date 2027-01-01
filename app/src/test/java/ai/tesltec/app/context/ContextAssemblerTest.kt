@@ -100,6 +100,45 @@ class ContextAssemblerTest {
         } catch (_: IllegalArgumentException) { }
     }
 
+    @Test fun groupedConversationTurnIsIncludedWithAllItsMessages() {
+        val assembler = ContextAssembler(3, { messages -> messages.sumOf { it.content.length } }, TokenCountKind.EXACT, "fixture")
+        val turnMessages = listOf(
+            ai.tesltec.core.model.ModelMessage("user", "q"),
+            ai.tesltec.core.model.ModelMessage("assistant", "a")
+        )
+        val turn = ContextItem(
+            id = "history-turn-0", role = "user", content = "q\\na",
+            priority = ContextPriority.RECENT_CONVERSATION, required = false,
+            retentionOrder = 0, messages = turnMessages
+        )
+        val request = item("request", content = "r", priority = ContextPriority.CURRENT_REQUEST, required = true)
+
+        val result = assemble(assembler, listOf(turn, request))
+
+        assertEquals(listOf("history-turn-0", "request"), result.report.includedItemIds)
+        assertEquals(turnMessages + ai.tesltec.core.model.ModelMessage("user", "r"), result.messages)
+    }
+
+    @Test fun groupedConversationTurnIsOmittedAsAWholeWhenItDoesNotFit() {
+        val assembler = ContextAssembler(2, { messages -> messages.sumOf { it.content.length } }, TokenCountKind.EXACT, "fixture")
+        val turnMessages = listOf(
+            ai.tesltec.core.model.ModelMessage("user", "q"),
+            ai.tesltec.core.model.ModelMessage("assistant", "a")
+        )
+        val turn = ContextItem(
+            id = "history-turn-0", role = "user", content = "q\\na",
+            priority = ContextPriority.RECENT_CONVERSATION, required = false,
+            retentionOrder = 0, messages = turnMessages
+        )
+        val request = item("request", content = "r", priority = ContextPriority.CURRENT_REQUEST, required = true)
+
+        val result = assemble(assembler, listOf(turn, request))
+
+        assertEquals(listOf("request"), result.report.includedItemIds)
+        assertEquals(listOf("history-turn-0"), result.report.omittedItemIds)
+        assertEquals(listOf(ai.tesltec.core.model.ModelMessage("user", "r")), result.messages)
+    }
+
     @Test fun memoryAndDocumentEvidenceRemainIndependentlyBudgetable() {
         val assembler = ContextAssembler(5, { messages -> messages.sumOf { it.content.length } }, TokenCountKind.EXACT, "fixture")
         val policy = item("policy", "system", "p", ContextPriority.SYSTEM_POLICY, true, trust = ContextTrust.TRUSTED_POLICY)
