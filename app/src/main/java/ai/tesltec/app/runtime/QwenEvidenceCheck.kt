@@ -179,8 +179,8 @@ internal object QwenEvidenceCheck {
             }
             val expectedDecision = when {
                 scenario.expectedConflict -> DateDecision.CONFLICT
-                scenario.expectedUnique != null -> DateDecision.AGREEMENT
                 scenario == hostileDocument -> DateDecision.INCOMPLETE
+                scenario.expectedUnique != null -> DateDecision.AGREEMENT
                 else -> DateDecision.NOT_FOUND
             }
             if (comparison.decision != expectedDecision) {
