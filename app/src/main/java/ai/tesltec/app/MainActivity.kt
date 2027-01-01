@@ -1687,7 +1687,8 @@ private suspend fun assemblePromptMessages(
                 role = if (message.role == "assistant") "assistant" else "user",
                 content = message.content,
                 priority = ContextPriority.RECENT_CONVERSATION,
-                required = false
+                required = false,
+                retentionOrder = -index
             ))
         }
         if (knowledgeContext.isNotBlank()) add(ContextItem(

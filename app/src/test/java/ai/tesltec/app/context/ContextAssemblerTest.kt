@@ -15,8 +15,9 @@ class ContextAssemblerTest {
         required: Boolean = false,
         projectId: String? = null,
         assistantId: String? = null,
+        retentionOrder: Int = 0,
         trust: ContextTrust = ContextTrust.UNTRUSTED_DATA
-    ) = ContextItem(id, role, content, priority, required, sourceId = id, projectId = projectId, assistantId = assistantId, trust = trust)
+    ) = ContextItem(id, role, content, priority, required, sourceId = id, projectId = projectId, assistantId = assistantId, retentionOrder = retentionOrder, trust = trust)
 
     @Test fun requiredPolicyAndCurrentRequestArePreserved() {
         val assembler = ContextAssembler(100, { messages -> messages.sumOf { it.content.length } }, TokenCountKind.ESTIMATE, "test-char-counter")
@@ -76,6 +77,17 @@ class ContextAssemblerTest {
         assertEquals(listOf("memory", "request"), result.report.includedItemIds)
         assertEquals(listOf("evidence"), result.report.omittedItemIds)
         assertEquals(listOf("m", "r"), result.messages.map { it.content })
+    }
+
+    @Test fun newestConversationContextIsAdmittedBeforeOlderTurns() {
+        val assembler = ContextAssembler(2, { messages -> messages.sumOf { it.content.length } }, TokenCountKind.EXACT, "fixture")
+        val oldTurn = item("old-turn", content = "o", priority = ContextPriority.RECENT_CONVERSATION, retentionOrder = 2)
+        val newTurn = item("new-turn", content = "n", priority = ContextPriority.RECENT_CONVERSATION, retentionOrder = 1)
+        val request = item("request", content = "r", priority = ContextPriority.CURRENT_REQUEST, required = true)
+        val result = assemble(assembler, listOf(oldTurn, newTurn, request))
+        assertEquals(listOf("new-turn", "request"), result.report.includedItemIds)
+        assertEquals(listOf("n", "r"), result.messages.map { it.content })
+        assertEquals(listOf("old-turn"), result.report.omittedItemIds)
     }
 
     @Test fun requiredContextCannotCrossProjectBoundary() {

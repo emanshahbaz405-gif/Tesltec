@@ -14,15 +14,17 @@
 
 ## Implementation progress — 2027-01-01
 
-The first code slice is now present on `main`:
+The first implementation slice is now present on `main`:
 
 - `ContextItem` carries a stable item ID, role, priority, required/optional status, source ID, project/assistant scope and trust classification.
 - `ContextAssembler` applies deterministic priority ordering, rejects duplicate IDs, excludes project/assistant scope mismatches, and omits optional items as whole units when the supplied budget counter says they do not fit.
+- Recent conversation items receive newest-first admission order while the emitted prompt retains original chronological order.
+- Planning, direct response, specialist hand-off, synthesis and tool follow-up use the same local assembly boundary.
 - Required system policy and the current request are never silently truncated; a required-item overflow raises `ContextBudgetExceededException`.
 - `AssemblyReport` records included/omitted IDs, omission reasons, measured input, exact-versus-estimated counter status, counter identity and remaining budget.
 - Initial unit tests cover required-item preservation, whole-item omission, project/assistant isolation, required overflow and deterministic priority order.
 
-**Important boundary:** this is the reusable assembly primitive, not yet the live application integration. MainActivity and coordinator prompt construction still use their existing composition paths. The current unit tests have been added but have not yet been executed by CI. Do not mark this phase complete until the assembler is integrated into direct, specialist and synthesis prompts, the local tokenizer-backed budget is wired in, remote estimates are explicitly identified, and all required workflows pass on one final SHA.
+**Current boundary:** the assembler is integrated into local Qwen planning, direct response, specialist, synthesis and tool-follow-up prompts. Local admission uses the exact serialized Qwen prompt and native llama.cpp tokenizer. Remote providers still use their bounded legacy composition path because tokenizer identity and model context limits are not verified. CI acceptance is pending on the latest `main` SHA.
 
 ## Problem to solve
 

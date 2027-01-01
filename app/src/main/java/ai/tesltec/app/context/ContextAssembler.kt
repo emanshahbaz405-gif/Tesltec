@@ -25,6 +25,7 @@ data class ContextItem(
     val sourceId: String? = null,
     val projectId: String? = null,
     val assistantId: String? = null,
+    val retentionOrder: Int = 0,
     val trust: ContextTrust = ContextTrust.UNTRUSTED_DATA
 ) {
     init {
@@ -93,7 +94,7 @@ class ContextAssembler(
 
         val selectedIndices = linkedSetOf<Int>()
         val orderedIndices = scopedIndices.sortedWith(
-            compareBy<Int> { items[it].priority.ordinal }.thenBy { it }
+            compareBy<Int> { items[it].priority.ordinal }.thenBy { items[it].retentionOrder }.thenBy { it }
         )
         for (index in orderedIndices) {
             val candidateIndices = selectedIndices + index
