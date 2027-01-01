@@ -67,6 +67,17 @@ class ContextAssemblerTest {
         assertEquals(listOf("e", "m", "r"), result.messages.map { it.content })
     }
 
+    @Test fun higherPriorityOptionalContextWinsWhenBudgetIsTight() {
+        val assembler = ContextAssembler(2, { messages -> messages.sumOf { it.content.length } }, TokenCountKind.EXACT, "fixture")
+        val evidence = item("evidence", content = "e", priority = ContextPriority.RETRIEVED_EVIDENCE)
+        val memory = item("memory", content = "m", priority = ContextPriority.PROJECT_MEMORY)
+        val request = item("request", content = "r", priority = ContextPriority.CURRENT_REQUEST, required = true)
+        val result = assemble(assembler, listOf(evidence, memory, request))
+        assertEquals(listOf("memory", "request"), result.report.includedItemIds)
+        assertEquals(listOf("evidence"), result.report.omittedItemIds)
+        assertEquals(listOf("m", "r"), result.messages.map { it.content })
+    }
+
     @Test fun requiredContextCannotCrossProjectBoundary() {
         val assembler = ContextAssembler(100, { messages -> messages.sumOf { it.content.length } }, TokenCountKind.ESTIMATE, "test")
         val policy = item("policy", "system", "policy", ContextPriority.SYSTEM_POLICY, true, projectId = "other", trust = ContextTrust.TRUSTED_POLICY)
