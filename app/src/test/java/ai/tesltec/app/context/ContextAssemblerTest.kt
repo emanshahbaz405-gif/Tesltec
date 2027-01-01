@@ -99,4 +99,26 @@ class ContextAssemblerTest {
             fail("Required context from another project must not be silently omitted.")
         } catch (_: IllegalArgumentException) { }
     }
+
+    @Test fun memoryAndDocumentEvidenceRemainIndependentlyBudgetable() {
+        val assembler = ContextAssembler(5, { messages -> messages.sumOf { it.content.length } }, TokenCountKind.EXACT, "fixture")
+        val policy = item("policy", "system", "p", ContextPriority.SYSTEM_POLICY, true, trust = ContextTrust.TRUSTED_POLICY)
+        val memory = ContextItem(
+            id = "memory-note-1", role = "system", content = "m",
+            priority = ContextPriority.PROJECT_MEMORY, required = false,
+            sourceId = "note-1", projectId = "p1", assistantId = "a1",
+            trust = ContextTrust.UNTRUSTED_DATA
+        )
+        val documentA = ContextItem(
+            id = "document-a-chunk-0", role = "system", content = "d",
+            priority = ContextPriority.RETRIEVED_EVIDENCE, required = false,
+            sourceId = "document-a", projectId = "p1", assistantId = "a1",
+            trust = ContextTrust.UNTRUSTED_DATA
+        )
+        val request = item("request", content = "r", priority = ContextPriority.CURRENT_REQUEST, required = true)
+        val result = assemble(assembler, listOf(policy, memory, documentA, request))
+        assertEquals(listOf("policy", "memory-note-1", "document-a-chunk-0", "request"), result.report.includedItemIds)
+        assertEquals(listOf("m", "d", "p", "r"), result.messages.map { it.content })
+    }
+
 }

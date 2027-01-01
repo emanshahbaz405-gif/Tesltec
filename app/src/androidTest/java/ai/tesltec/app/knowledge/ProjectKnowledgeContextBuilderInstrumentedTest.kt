@@ -84,7 +84,12 @@ class ProjectKnowledgeContextBuilderInstrumentedTest {
             }
         }
         val builder = ProjectKnowledgeContextBuilder(memories, documents, embeddings)
-        val result = builder.build("project_alpha", "engineering", "توان موتور و گشتاور", true)
+        val structured = builder.buildStructured("project_alpha", "engineering", "توان موتور و گشتاور", true)
+        val result = structured.render()
+        assertTrue(structured.evidence.any { it.kind == ProjectEvidenceKind.MEMORY })
+        assertTrue(structured.evidence.any { it.kind == ProjectEvidenceKind.DOCUMENT })
+        assertTrue(structured.evidence.any { it.sourceId == sourceId && it.kind == ProjectEvidenceKind.DOCUMENT })
+        assertEquals(structured.evidence.size, structured.evidence.map { it.id }.distinct().size)
 
         assertTrue(result.contains("بازیابی ترکیبی متنی و برداری"))
         assertTrue(result.contains("engineering_note"))

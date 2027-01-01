@@ -77,6 +77,8 @@ import ai.tesltec.app.memory.MemoryProposalPanel
 import ai.tesltec.app.documents.DocumentsPanel
 import ai.tesltec.app.documents.ProjectDocumentStore
 import ai.tesltec.app.knowledge.ProjectKnowledgeContextBuilder
+import ai.tesltec.app.knowledge.ProjectKnowledgeContext
+import ai.tesltec.core.knowledge.UntrustedEvidenceEnvelope
 import ai.tesltec.app.context.ContextAssembler
 import ai.tesltec.app.context.ContextItem
 import ai.tesltec.app.context.ContextPriority
@@ -1375,15 +1377,14 @@ private fun TesltecApp(activity: ComponentActivity) {
                                         }
                                     )
                                     val baseMemoryContext = withContext(Dispatchers.IO) {
-                                        knowledgeContext.build(
+                                        knowledgeContext.buildStructured(
                                             activeProjectId.value, selectedProfile.id, text, memoryEnabled.value
                                         )
                                     }
                                     val installationDateContext = knowledgeContext.compareInstallationDates(
                                         activeProjectId.value, text, modelClient
                                     ).orEmpty()
-                                    val memoryContext = baseMemoryContext +
-                                        if (installationDateContext.isBlank()) "" else "\n\n" + installationDateContext
+                                    val memoryContext = if (installationDateContext.isBlank()) "" else "\n\n" + installationDateContext
                                     assistantMessageId = "stream-${System.nanoTime()}"
                                     messages.add(StoredChatMessage(assistantMessageId!!, activeConversationId, "assistant", "", System.currentTimeMillis()))
                                     var answerContent = if (autoCoordinate.value) {
@@ -1438,15 +1439,16 @@ schemaVersion=1، projectId دقیقاً "${activeProjectId.value}"، intent ر�
                                             activeRunStepId = assistantRunStore.startStep(executionRunId!!, activeProjectId.value, activeConversationId, item.id, specialist.id)
                                             refreshAssistantRunHistory()
                                             val handoff = assistantCoordinator.contextFor(item, plan, outputs)
-                                            val specialistKnowledge = knowledgeContext.build(
+                                            val specialistKnowledge = knowledgeContext.buildStructured(
                                                 activeProjectId.value, specialist.id, text, memoryEnabled.value
-                                            ) + if (installationDateContext.isBlank()) "" else "\n\n" + installationDateContext
+                                            )
                                             val taskPrompt = assemblePromptMessages(
                                                 modelClient = modelClient,
                                                 projectId = activeProjectId.value,
                                                 assistantId = specialist.id,
                                                 systemPrompt = specialist.systemPrompt,
-                                                knowledgeContext = specialistKnowledge,
+                                                knowledgeContext = if (installationDateContext.isBlank()) "" else "\n\n" + installationDateContext,
+                                                knowledgeEvidence = specialistKnowledge,
                                                 toolInstructions = "",
                                                 history = prior.map { ModelMessage(it.role, it.content) },
                                                 currentRequest = text,
@@ -1469,15 +1471,16 @@ schemaVersion=1، projectId دقیقاً "${activeProjectId.value}"، intent ر�
                                         activeRunStepId = assistantRunStore.startStep(executionRunId!!, activeProjectId.value, activeConversationId, synthesisItem.id, generalProfile.id)
                                         refreshAssistantRunHistory()
                                         val synthesisContext = assistantCoordinator.contextFor(synthesisItem, plan, outputs)
-                                        val synthesisKnowledge = knowledgeContext.build(
+                                        val synthesisKnowledge = knowledgeContext.buildStructured(
                                             activeProjectId.value, generalProfile.id, text, memoryEnabled.value
-                                        ) + if (installationDateContext.isBlank()) "" else "\n\n" + installationDateContext
+                                        )
                                         val finalPrompt = assemblePromptMessages(
                                             modelClient = modelClient,
                                             projectId = activeProjectId.value,
                                             assistantId = generalProfile.id,
                                             systemPrompt = generalProfile.systemPrompt,
-                                            knowledgeContext = synthesisKnowledge,
+                                            knowledgeContext = if (installationDateContext.isBlank()) "" else "\n\n" + installationDateContext,
+                                            knowledgeEvidence = synthesisKnowledge,
                                             toolInstructions = assistantToolInstructions(activeProjectId.value, toolRegistry.list()),
                                             history = prior.map { ModelMessage(it.role, it.content) },
                                             currentRequest = text,
@@ -1523,6 +1526,7 @@ schemaVersion=1، projectId دقیقاً "${activeProjectId.value}"، intent ر�
                                             assistantId = selectedProfile.id,
                                             systemPrompt = selectedProfile.systemPrompt,
                                             knowledgeContext = memoryContext,
+                                            knowledgeEvidence = baseMemoryContext,
                                             toolInstructions = assistantToolInstructions(activeProjectId.value, toolRegistry.list()),
                                             history = prior.map { ModelMessage(it.role, it.content) },
                                             currentRequest = text
@@ -1659,7 +1663,8 @@ private suspend fun assemblePromptMessages(
     toolInstructions: String,
     history: List<ModelMessage>,
     currentRequest: String,
-    coordinatorHandoff: String = ""
+    coordinatorHandoff: String = "",
+    knowledgeEvidence: ProjectKnowledgeContext? = null
 ): List<ModelMessage> {
     val priorHistory = if (history.lastOrNull()?.let { it.role == "user" && it.content == currentRequest } == true) {
         history.dropLast(1)
@@ -1669,6 +1674,7 @@ private suspend fun assemblePromptMessages(
             add(ModelMessage("system", systemPrompt))
             priorHistory.forEach { add(ModelMessage(it.role, it.content)) }
             if (knowledgeContext.isNotBlank()) add(ModelMessage("system", knowledgeContext))
+            knowledgeEvidence?.render()?.takeIf { it.isNotBlank() }?.let { add(ModelMessage("system", it)) }
             if (coordinatorHandoff.isNotBlank()) add(ModelMessage("system", coordinatorHandoff))
             if (toolInstructions.isNotBlank()) add(ModelMessage("system", toolInstructions))
             add(ModelMessage("user", currentRequest))
@@ -1692,10 +1698,35 @@ private suspend fun assemblePromptMessages(
             ))
         }
         if (knowledgeContext.isNotBlank()) add(ContextItem(
-            id = "project-evidence", role = "system", content = knowledgeContext,
+            id = "project-date-comparison", role = "system", content = knowledgeContext,
             priority = ContextPriority.RETRIEVED_EVIDENCE, required = false,
             projectId = projectId, assistantId = assistantId, trust = ContextTrust.UNTRUSTED_DATA
         ))
+        knowledgeEvidence?.takeIf { it.evidence.isNotEmpty() }?.let { evidenceContext ->
+            add(ContextItem(
+                id = "project-evidence-policy", role = "system", content = evidenceContext.instructions,
+                priority = ContextPriority.SYSTEM_POLICY, required = true,
+                projectId = projectId, assistantId = assistantId, trust = ContextTrust.TRUSTED_POLICY
+            ))
+            evidenceContext.evidence.forEach { evidence ->
+                add(ContextItem(
+                    id = "project-\${evidence.kind.name.lowercase()}-\${evidence.id}",
+                    role = "system",
+                    content = UntrustedEvidenceEnvelope.encode(
+                        evidence.kind.wireValue, evidence.sourceId, evidence.title, evidence.content
+                    ),
+                    priority = if (evidence.kind == ai.tesltec.app.knowledge.ProjectEvidenceKind.MEMORY) {
+                        ContextPriority.PROJECT_MEMORY
+                    } else ContextPriority.RETRIEVED_EVIDENCE,
+                    required = false,
+                    sourceId = evidence.sourceId,
+                    projectId = projectId,
+                    assistantId = assistantId,
+                    retentionOrder = evidence.retentionOrder,
+                    trust = ContextTrust.UNTRUSTED_DATA
+                ))
+            }
+        }
         if (coordinatorHandoff.isNotBlank()) add(ContextItem(
             id = "coordinator-handoff", role = "user", content = coordinatorHandoff,
             priority = ContextPriority.COORDINATOR_HANDOFF, required = false,
