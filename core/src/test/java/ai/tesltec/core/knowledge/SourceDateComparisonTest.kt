@@ -86,9 +86,17 @@ class SourceDateComparisonTest {
         assertEquals(ExtractionStatus.REJECTED, result.sources[1].status)
     }
     @Test fun malformedOrProseRepliesAreRejected() {
-        listOf("The date is 2024-01-15", "INSTALLATION|2024-01-15", "2024-02-31", "2024-03-20 extra", "NOT_FOUND")
+        listOf("The date is 2024-01-15", "INSTALLATION|2024-01-15", "2024-02-31", "2024-03-20 extra")
             .forEach { reply -> assertEquals(reply, DateDecision.INCOMPLETE,
                 run(listOf(source("a", "Installation date: 2024-01-15.")), reply).decision) }
+    }
+
+    @Test fun modelNotFoundCannotEraseAnExplicitDeterministicInstallationDate() {
+        val result = run(listOf(source("a", "Installation date: 2024-01-15.")), "NOT_FOUND")
+        assertEquals(DateDecision.AGREEMENT, result.decision)
+        assertEquals(ExtractionStatus.FOUND, result.sources.single().status)
+        assertEquals("2024-01-15", result.agreedDate)
+        assertEquals("NOT_FOUND", result.sources.single().rawReply)
     }
 
     @Test fun rejectedExtractionRetainsRawCandidateAndEvidence() {
