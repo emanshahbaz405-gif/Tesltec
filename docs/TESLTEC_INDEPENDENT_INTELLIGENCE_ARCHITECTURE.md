@@ -91,8 +91,9 @@ Implemented foundations:
 Gaps that remain:
 - the app previously defaulted to cloud mode; this change makes local mode the default for fresh installs while preserving an explicitly saved user choice;
 - local inference has not yet been accepted on the physical POCO M4 Pro;
-- the local provider currently uses the generic non-streaming fallback and a fixed context configuration;
-- prompt construction needs token-aware budgeting/truncation before large histories or document contexts are safe;
+- the local provider currently uses the generic non-streaming fallback: native JNI exposes blocking generation rather than token callbacks;
+- local Qwen prompt construction already uses exact native token counting, but context composition is still spread across UI, knowledge retrieval, coordinator hand-offs and prompt rendering;
+- remote HTTP providers enforce a character ceiling, not a verified tokenizer-specific budget; a provider-neutral context assembler and explicit exact-versus-estimated budget strategy remain to be implemented;
 - coordinator planning is keyword-based rather than model-assisted structured planning;
 - memory extraction is rule-based and approval-driven; it is not online learning or weight training;
 - model/tool behavior needs explicit Persian and English offline evaluation.
@@ -115,12 +116,13 @@ A milestone is accepted only with evidence for each applicable gate:
 
 1. Establish this architecture baseline and keep local inference as the default.
 2. Complete local model provisioning and physical-device offline inference acceptance.
-3. Add token-aware context assembly and reliable local streaming/cancellation.
-4. Strengthen project retrieval and memory ranking without conflating retrieval with model training.
-5. Upgrade the coordinator to constrained structured planning and verified tool execution.
-6. Build a Persian/English evaluation corpus from approved examples.
-7. Benchmark candidate models and only then decide whether LoRA/QLoRA specialization is justified.
-8. Keep HTTP providers and external connectors optional; never make them a dependency of core chat.
+3. Complete the provider-selection gateway and preserve explicit local-versus-remote routing; do not silently fall back from local to cloud.
+4. Unify context assembly across project knowledge, conversation history, coordinator hand-offs and tools; retain exact local token counting and label remote estimates honestly.
+5. Add reliable token-level local streaming only after the JNI/native API exposes incremental generation and cancellation safely.
+6. Strengthen project retrieval and memory ranking without conflating retrieval with model training.
+7. Upgrade the coordinator to constrained structured planning and verified tool execution.
+8. Build a Persian/English evaluation corpus from approved examples, then benchmark candidate models before considering LoRA/QLoRA.
+9. Keep HTTP providers and external connectors optional; never make them a dependency of core chat.
 
 ## 9. License and provenance controls
 

@@ -256,6 +256,15 @@ private fun TesltecApp(activity: ComponentActivity) {
     val localModelRepository = remember { LocalModelRepository(context.filesDir) }
     val localModelEnabled = remember { mutableStateOf(preferences.getBoolean("local_model_enabled", true)) }
     val localModelProvider = remember { mutableStateOf<LocalModelProvider?>(null) }
+    val modelGateway = remember {
+        ModelGateway(
+            localProvider = {
+                localModelProvider.value ?: LocalModelProvider(localModelRepository.modelFile)
+                    .also { localModelProvider.value = it }
+            },
+            remoteProvider = { config -> HttpModelProvider(config, vault) }
+        )
+    }
     val memoryPreferences = remember { context.getSharedPreferences("tesltec_memory_consent", 0) }
     val activeProjectId = remember { mutableStateOf(preferences.getString("active_project", "personal") ?: "personal") }
     val assistantId = remember { mutableStateOf("general") }
@@ -1339,17 +1348,19 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     val selectedProfile = assistantProfiles.firstOrNull { it.id == assistantId.value }
                                         ?: assistantProfiles.first { it.id == "general" }
                                     val prior = conversations.getMessages(activeConversationId)
-                                    val modelClient: ModelProvider = if (localModelEnabled.value) {
-                                        localModelProvider.value ?: LocalModelProvider(localModelRepository.modelFile)
-                                            .also { localModelProvider.value = it }
-                                    } else HttpModelProvider(
-                                        ProviderConfig(
-                                            id = provider.value.name.lowercase(),
-                                            kind = provider.value,
-                                            model = model.value.trim(),
-                                            endpoint = endpoint.value.trim().takeIf { it.isNotBlank() }
-                                        ),
-                                        vault
+                                    val modelClient: ModelProvider = modelGateway.resolve(
+                                        if (localModelEnabled.value) {
+                                            ModelSelection.Local
+                                        } else {
+                                            ModelSelection.Remote(
+                                                ProviderConfig(
+                                                    id = provider.value.name.lowercase(),
+                                                    kind = provider.value,
+                                                    model = model.value.trim(),
+                                                    endpoint = endpoint.value.trim().takeIf { it.isNotBlank() }
+                                                )
+                                            )
+                                        }
                                     )
                                     val baseMemoryContext = withContext(Dispatchers.IO) {
                                         knowledgeContext.build(
