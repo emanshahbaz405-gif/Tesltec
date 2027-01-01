@@ -97,7 +97,7 @@ class ProjectKnowledgeContextBuilder(
             ranked.items.forEachIndexed { index, item ->
                 val memory = memories.firstOrNull { it.id == item.candidate.id } ?: return@forEachIndexed
                 evidence += ProjectKnowledgeEvidence(
-                    id = "memory-\${memory.id}",
+                    id = "memory-${memory.id}",
                     kind = ProjectEvidenceKind.MEMORY,
                     sourceId = memory.id,
                     title = memory.category,
@@ -118,7 +118,7 @@ class ProjectKnowledgeContextBuilder(
             chunker.split(document.extractedText, MAX_SCANNED_CHUNKS, ensureActive)
                 .map { chunk ->
                     val lower = chunk.text.lowercase()
-                    terms.count { it in lower } to Triple(document, chunk, "\${document.id}#\${chunk.index}")
+                    terms.count { it in lower } to Triple(document, chunk, "${document.id}#${chunk.index}")
                 }
                 .sortedByDescending { it.first }
                 .take(MAX_CHUNKS_PER_DOCUMENT)
@@ -146,12 +146,12 @@ class ProjectKnowledgeContextBuilder(
         rankedDocuments.items.forEachIndexed { index, item ->
             val selected = documentChunks.firstOrNull { it.third == item.candidate.id } ?: return@forEachIndexed
             val (document, chunk, _) = selected
-            val location = "chunk=\${chunk.index}; chars=\${chunk.startOffset}-\${chunk.endOffset}"
+            val location = "chunk=${chunk.index}; chars=${chunk.startOffset}-${chunk.endOffset}"
             evidence += ProjectKnowledgeEvidence(
-                id = "document-\${document.id}-\${chunk.index}",
+                id = "document-${document.id}-${chunk.index}",
                 kind = ProjectEvidenceKind.DOCUMENT,
                 sourceId = document.id,
-                title = "\${document.displayName} [$location]",
+                title = "${document.displayName} [$location]",
                 content = chunk.text.take(MAX_CHUNK_CONTEXT_CHARS),
                 retentionOrder = index
             )

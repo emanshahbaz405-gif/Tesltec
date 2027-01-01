@@ -1710,7 +1710,7 @@ private suspend fun assemblePromptMessages(
             ))
             evidenceContext.evidence.forEach { evidence ->
                 add(ContextItem(
-                    id = "project-\${evidence.kind.name.lowercase()}-\${evidence.id}",
+                    id = "project-${evidence.kind.name.lowercase()}-${evidence.id}",
                     role = "system",
                     content = UntrustedEvidenceEnvelope.encode(
                         evidence.kind.wireValue, evidence.sourceId, evidence.title, evidence.content
