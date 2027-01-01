@@ -42,7 +42,8 @@ class ContextAssemblerTest {
         val allowed = item("allowed", projectId = "p1", assistantId = "a1")
         val wrongProject = item("wrong-project", projectId = "p2")
         val wrongAssistant = item("wrong-assistant", assistantId = "a2")
-        val result = assemble(assembler, listOf(allowed, wrongProject, wrongAssistant))
+        val request = item("request", content = "ask", priority = ContextPriority.CURRENT_REQUEST, required = true)
+        val result = assemble(assembler, listOf(allowed, wrongProject, wrongAssistant, request))
         assertEquals(listOf("allowed"), result.report.includedItemIds)
         assertEquals(setOf("wrong-project", "wrong-assistant"), result.report.omittedItemIds.toSet())
     }
