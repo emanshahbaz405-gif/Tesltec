@@ -118,7 +118,7 @@ class ContextAssemblerTest {
         val request = item("request", content = "r", priority = ContextPriority.CURRENT_REQUEST, required = true)
         val result = assemble(assembler, listOf(policy, memory, documentA, request))
         assertEquals(listOf("policy", "memory-note-1", "document-a-chunk-0", "request"), result.report.includedItemIds)
-        assertEquals(listOf("m", "d", "p", "r"), result.messages.map { it.content })
+        assertEquals(listOf("p", "m", "d", "r"), result.messages.map { it.content })
     }
 
 }
