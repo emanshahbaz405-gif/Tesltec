@@ -1228,7 +1228,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                             color = Color(0xFF8FA7B7), fontSize = 10.sp)
                                         if (run.status == AssistantRunStatus.INTERRUPTED) {
                                             TextButton(onClick = {
-                                                val priorMessages = conversations.getMessages(run.conversationId)
+                                                val priorMessages = conversations.getMessages(run.conversationId, run.projectId, run.assistantId)
                                                 val interruptedPrompt = priorMessages.lastOrNull {
                                                     it.role == "user" && it.createdAt <= run.startedAt
                                                 }
@@ -1264,7 +1264,7 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     currentConversation.value = item.id
                                     assistantId.value = item.assistantId
                                     messages.clear()
-                                    messages.addAll(conversations.getMessages(item.id))
+                                    messages.addAll(conversations.getMessages(item.id, activeProjectId.value, item.assistantId))
                                 },
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF10283A))
                             ) {
@@ -1352,17 +1352,17 @@ private fun TesltecApp(activity: ComponentActivity) {
                                     val activeConversationId = currentConversation.value
                                         ?: conversations.createConversation(text.take(70), assistantId.value, activeProjectId.value)
                                             .also { currentConversation.value = it }
-                                    val lastStored = conversations.getMessages(activeConversationId).lastOrNull()
+                                    val lastStored = conversations.getMessages(activeConversationId, activeProjectId.value, assistantId.value).lastOrNull()
                                     val isRetryOfLastPrompt = lastStored?.role == "user" && lastStored.content == text
                                     if (!isRetryOfLastPrompt) {
-                                        conversations.addMessage(activeConversationId, "user", text)
+                                        conversations.addMessage(activeConversationId, activeProjectId.value, assistantId.value, "user", text)
                                         if (messages.none { it.role == "user" && it.content == text }) {
                                             messages.add(StoredChatMessage("local-${System.nanoTime()}", activeConversationId, "user", text, System.currentTimeMillis()))
                                         }
                                     }
                                     val selectedProfile = assistantProfiles.firstOrNull { it.id == assistantId.value }
                                         ?: assistantProfiles.first { it.id == "general" }
-                                    val prior = conversations.getMessages(activeConversationId)
+                                    val prior = conversations.getMessages(activeConversationId, activeProjectId.value, assistantId.value)
                                     val modelClient: ModelProvider = modelGateway.resolve(
                                         if (localModelEnabled.value) {
                                             ModelSelection.Local
@@ -1568,11 +1568,11 @@ schemaVersion=1، projectId دقیقاً "${activeProjectId.value}"، intent ر�
                                             if (finalIndex >= 0) messages[finalIndex] = messages[finalIndex].copy(content = answerContent)
                                         }
                                     }
-                                    conversations.addMessage(activeConversationId, "assistant", answerContent)
+                                    conversations.addMessage(activeConversationId, activeProjectId.value, selectedProfile.id, "assistant", answerContent)
                                     if (memoryEnabled.value) {
                                         val proposals = withContext(Dispatchers.IO) {
                                             MemoryProposalExtractor.extract(
-                                                messages = conversations.getMessages(activeConversationId).filter { it.role == "user" }.takeLast(1),
+                                                messages = conversations.getMessages(activeConversationId, activeProjectId.value, selectedProfile.id).filter { it.role == "user" }.takeLast(1),
                                                 projectId = activeProjectId.value,
                                                 assistantId = selectedProfile.id,
                                                 existing = projectMemory.listForAssistant(activeProjectId.value, selectedProfile.id, 200),

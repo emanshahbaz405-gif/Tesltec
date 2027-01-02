@@ -11,7 +11,7 @@ adb shell run-as ai.tesltec.app mkdir -p files/embedding-models
 adb shell run-as ai.tesltec.app cp /data/local/tmp/tesltec-e5.gguf files/embedding-models/multilingual-e5-small-q8_0.gguf
 
 set +e
-./gradlew --no-daemon :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest,ai.tesltec.app.memory.EncryptedProjectMemoryStoreInstrumentedTest,ai.tesltec.app.documents.ProjectDocumentStoreInstrumentedTest,ai.tesltec.app.documents.PdfDocumentImporterInstrumentedTest,ai.tesltec.app.documents.DocxDocumentImporterInstrumentedTest,ai.tesltec.app.documents.XlsxDocumentImporterInstrumentedTest,ai.tesltec.app.runtime.E5EmbeddingInstrumentedTest,ai.tesltec.app.knowledge.ProjectKnowledgeContextBuilderInstrumentedTest,ai.tesltec.app.runtime.EvidenceAnswerEvaluatorTest"
+./gradlew --no-daemon :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=ai.tesltec.app.chat.ConversationStoreSecurityInstrumentedTest,ai.tesltec.app.agents.AssistantRunStoreInstrumentedTest,ai.tesltec.app.tools.ToolAuditStoreInstrumentedTest,ai.tesltec.app.memory.EncryptedProjectMemoryStoreInstrumentedTest,ai.tesltec.app.documents.ProjectDocumentStoreInstrumentedTest,ai.tesltec.app.documents.PdfDocumentImporterInstrumentedTest,ai.tesltec.app.documents.DocxDocumentImporterInstrumentedTest,ai.tesltec.app.documents.XlsxDocumentImporterInstrumentedTest,ai.tesltec.app.runtime.E5EmbeddingInstrumentedTest,ai.tesltec.app.knowledge.ProjectKnowledgeContextBuilderInstrumentedTest,ai.tesltec.app.runtime.EvidenceAnswerEvaluatorTest"
 gradle_rc=$?
 set -e
 
