@@ -1697,6 +1697,9 @@ private suspend fun assemblePromptMessages(
                 priority = ContextPriority.RECENT_CONVERSATION,
                 required = false,
                 retentionOrder = -turn.startIndex,
+                projectId = projectId,
+                assistantId = assistantId,
+                trust = ContextTrust.UNTRUSTED_DATA,
                 messages = turnMessages
             ))
         }
