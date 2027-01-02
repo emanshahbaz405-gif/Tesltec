@@ -13,6 +13,8 @@ on:
       - 'app/src/main/java/ai/tesltec/app/ModelGateway.kt'
       - 'app/src/test/java/ai/tesltec/app/ModelGatewayTest.kt'
       - 'app/src/main/java/ai/tesltec/app/context/ContextAssembler.kt'
+      - 'app/src/main/java/ai/tesltec/app/context/ConversationTurnGrouper.kt'
+      - 'app/src/test/java/ai/tesltec/app/context/ConversationTurnGrouperTest.kt'
       - 'app/src/test/java/ai/tesltec/app/context/ContextAssemblerTest.kt'
       - 'app/src/main/cpp/**'
       - 'app/build.gradle.kts'
